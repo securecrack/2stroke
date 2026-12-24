@@ -1,8 +1,10 @@
 name: Build RX100 APK
 
 on:
-  workflow_dispatch:
   push:
+    branches: [main, master]
+    paths: ['*.zip', 'RX100/**', 'app/**', '.github/workflows/build-apk.yml']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -11,31 +13,67 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - name: Extract the newest ZIP and find the Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          newest=""; newest_time=0
+          while IFS= read -r -d '' z; do
+            t=$(git log -1 --format=%ct -- "$z"); t=${t:-0}
+            if [ "$t" -ge "$newest_time" ]; then newest="$z"; newest_time=$t; fi
+          done < <(find . -maxdepth 1 -type f -iname '*.zip' -print0 | sort -z)
+          if [ -n "$newest" ]; then
+            echo "Using ZIP: $newest"
+            rm -rf "$RUNNER_TEMP/src"; mkdir -p "$RUNNER_TEMP/src"
+            unzip -q "$newest" -d "$RUNNER_TEMP/src"
+            root="$RUNNER_TEMP/src"
+          else
+            echo "No ZIP at repository root, building the files in the repository"
+            root="$PWD"
+          fi
+          project=$(find "$root" -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -not -path '*/__MACOSX/*' -printf '%d %h\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$project" ]; then echo "::error::No Android Gradle project found"; exit 1; fi
+          echo "Project: $project"
+          echo "PROJECT=$project" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.14.3
-
-      - name: Unzip project
+      - name: Install Android SDK 35
         run: |
-          if [ -f RX100-project.zip ]; then unzip -oq RX100-project.zip; fi
-          test -f RX100/settings.gradle.kts || { echo "Upload RX100-project.zip to the repository first"; exit 1; }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Test and build APKs
-        working-directory: RX100
-        run: gradle testDebugUnitTest assembleDebug assembleRelease --stacktrace
+      - name: Run unit tests
+        run: cd "$PROJECT" && bash ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Publish APKs as a release
+      - name: Build debug and release APKs
+        run: cd "$PROJECT" && bash ./gradlew --no-daemon assembleDebug assembleRelease
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          cp "$PROJECT/app/build/outputs/apk/debug/app-debug.apk" dist/RX100-V2.2-debug.apk
+          cp "$PROJECT/app/build/outputs/apk/release/app-release.apk" dist/RX100-V2.2-release.apk
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: RX100-V2.2-APKs
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp RX100/app/build/outputs/apk/debug/app-debug.apk RX100-debug.apk
-          cp RX100/app/build/outputs/apk/release/app-release.apk RX100-release.apk
-          gh release create "build-${{ github.run_number }}" RX100-release.apk RX100-debug.apk \
-            --title "RX100 build ${{ github.run_number }}" --notes "Install RX100-release.apk"
+          tag="v2.2-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$tag" dist/*.apk --target "$GITHUB_SHA" \
+            --title "RX100 V2.2 (build ${{ github.run_number }})" \
+            --notes "Install RX100-V2.2-release.apk. Built from commit $GITHUB_SHA."
