@@ -50,15 +50,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v3.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          {
+            echo "Install 2Stroke-3.0-release.apk directly over your existing app — do NOT uninstall first, or your saved ride history will be deleted."
+            echo ""
+            echo "Highlights:"
+            echo "- Automatic launch speed test: press START once, timing begins only when the vehicle actually moves, and re-arms automatically after each run."
+            echo "- Presets 0-40, 0-50, 0-60, 0-100 (bike) / 0-60, 0-100, 0-120, 0-160 (car) plus any custom target 10-300 km/h."
+            echo "- Car and bike ride tracking with vehicle-tagged routes, history and statistics."
+            echo "- View ridden routes on the built-in map, open them in Google Maps, or export GPX/KML."
+            echo "- New speedometer UI with light and dark themes."
+            echo ""
+            echo "Built from commit $GITHUB_SHA."
+          } > release-notes.md
           gh release create "$tag" dist/2Stroke-3.0-release.apk --target "$GITHUB_SHA" \
             --title "2Stroke 3.0 (build ${{ github.run_number }})" \
-            --notes "Install 2Stroke-3.0-release.apk directly over your existing app — do NOT uninstall first, or your saved ride history will be deleted.
-
-Highlights:
-- Automatic launch speed test: press START once, timing begins only when the vehicle actually moves, and re-arms automatically after each run.
-- Presets 0-40, 0-50, 0-60, 0-100 (bike) / 0-60, 0-100, 0-120, 0-160 (car) plus any custom target 10-300 km/h.
-- Car and bike ride tracking with vehicle-tagged routes, history and statistics.
-- View ridden routes on the built-in map, open them in Google Maps, or export GPX/KML.
-- New speedometer UI with light and dark themes.
-
-Built from commit $GITHUB_SHA."
+            --notes-file release-notes.md
