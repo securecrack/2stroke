@@ -175,6 +175,7 @@ class MainActivity : Activity() {
     }
 
     fun rebuildScreens() {
+        screens[tab]?.onHide()
         screens.clear()
         showTab(tab)
     }
