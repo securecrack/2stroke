@@ -1,0 +1,372 @@
+package com.rx100.speed.screens
+
+import android.app.AlertDialog
+import android.graphics.Color
+import android.location.Location
+import android.os.SystemClock
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.rx100.speed.LocationSource
+import com.rx100.speed.MainActivity
+import com.rx100.speed.R
+import com.rx100.speed.Vehicle
+import com.rx100.speed.engine.RunEngine
+import com.rx100.speed.engine.TimerService
+import com.rx100.speed.ui.Palette
+import com.rx100.speed.ui.SpeedGaugeView
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Automatic launch speed test. Press START once; the clock starts only when the vehicle actually
+ * moves, and the engine automatically re-arms after each completed run.
+ */
+class TimerScreen(host: MainActivity) : Screen(host) {
+    private val history = host.history
+    private val locations = LocationSource(host, ::onPreviewLocation, intervalMs = 300L)
+
+    private val gpsText = ui.label("", 12f, Palette.orangeDark)
+    private val statusPill = ui.pill("READY", Palette.blueSoft, Palette.blue)
+    private val gauge = SpeedGaugeView(host)
+    private val timerText = ui.label("0.00 s", 44f, Palette.orangeDark)
+    private val targetLabel = ui.label("", 13f, Palette.muted)
+    private val maxTile = ui.Tile("MAX KM/H", "0")
+    private val accelTile = ui.Tile("ACCEL · M/S²", "0.0")
+    private val peakTile = ui.Tile("PEAK · M/S²", "0.0")
+    private val bestTile = ui.Tile("BEST · S", "—")
+    private val startButton = ui.button("▶  START AUTO TEST", Palette.orange, Color.WHITE, 18f) { toggle() }
+    private val historyButton = ui.button("RUN HISTORY", Palette.surface, Palette.ink, 13f) { showHistory() }
+    private val fixButton = ui.button("", Palette.orange, Color.WHITE) { host.openFix() }
+    private val vehicleChips = mapOf(
+        Vehicle.BIKE to ui.chip("BIKE", true, R.drawable.ic_bike) { host.setVehicle(Vehicle.BIKE) },
+        Vehicle.CAR to ui.chip("CAR", false, R.drawable.ic_car) { host.setVehicle(Vehicle.CAR) }
+    )
+    private val presetButtons = mutableMapOf<Int, TextView>()
+    private val customChip = ui.chip("CUSTOM", false) { askCustomTarget() }
+    private val resultView = ui.column()
+
+    private var targetKmh = if (history.vehicle == Vehicle.BIKE) 40 else 60
+    private var customSelected = false
+    private var previewStarted = false
+    private var previewSpeedKmh = 0.0
+    private var lastAccuracy: Float? = null
+    private var lastResultSeq = 0
+    private var shownSpeed = 0.0
+    private var lastPhase: RunEngine.Phase? = null
+
+    override val view: View
+
+    init {
+        // Start with the saved preset if it belongs to the current vehicle; otherwise its default.
+        val defaults = history.vehicle.presets
+        if (history.preset in defaults) targetKmh = history.preset
+        else if (history.preset != history.customTarget) {
+            targetKmh = history.preset.coerceIn(RunEngine.MIN_TARGET_KMH, RunEngine.MAX_TARGET_KMH)
+            customSelected = true
+        }
+        lastResultSeq = TimerService.live?.resultSeq ?: 0
+
+        val page = ui.column()
+        ui.add(page, ui.title("SPEED TEST", "Hands-free timing · starts when you move"))
+
+        val gpsCard = ui.card()
+        ui.add(gpsCard, gpsText)
+        ui.add(page, gpsCard, top = 8)
+
+        ui.add(page, ui.section("VEHICLE"))
+        ui.add(page, ui.row(*vehicleChips.values.toTypedArray()))
+        vehicleChips.forEach { (v, b) -> ui.select(b, v == history.vehicle) }
+
+        ui.add(page, ui.section("TARGET SPEED"))
+        val chips = ui.rowFixed(*(defaults.map { kmh ->
+            ui.chip("0–$kmh", kmh == targetKmh && !customSelected) {
+                selectTarget(kmh, false)
+            }.also { presetButtons[kmh] = it }
+        } + customChip).toTypedArray(), height = ui.dp(46))
+        ui.add(page, chips)
+
+        val hero = ui.card(border = false)
+        hero.addView(statusPill)
+        val gaugeWrap = FrameLayout(host)
+        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(280), ui.dp(280)).apply {
+            gravity = Gravity.CENTER
+        })
+        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(272)))
+        ui.add(hero, timerText)
+        ui.add(hero, targetLabel, top = 2)
+        ui.add(page, hero, top = 8)
+
+        ui.add(page, ui.row(maxTile.view, accelTile.view, peakTile.view), top = 6)
+        ui.add(page, ui.row(bestTile.view, historyButton), top = 2)
+
+        ui.add(page, startButton, top = 10, height = ui.dp(64))
+        ui.add(page, fixButton, top = 8)
+
+        ui.add(page, ui.card().apply {
+            addView(ui.label("HOW IT WORKS", 12f, Palette.orangeDark, gravity = Gravity.START))
+            addView(ui.label(
+                "1. Choose a target (or set your own speed) and press START AUTO TEST.\n" +
+                    "2. Wait still or roll off — the timer begins at the moment real movement starts,\n" +
+                    "   NOT when you pressed the button.\n" +
+                    "3. The time to target is saved automatically, and the next run re-arms itself.\n" +
+                    "4. Works with the screen locked. Press STOP TEST to finish.",
+                13f, Palette.muted, bold = false, gravity = Gravity.START
+            ).apply { setPadding(0, ui.dp(6), 0, 0) })
+        }, top = 12)
+
+        ui.add(page, ui.label(
+            "GPS times are estimates. Use only on a closed course or private road. " +
+                "Mount your phone securely and never look at the screen while riding.",
+            12f, Palette.muted, bold = false
+        ), top = 12)
+
+        resultView.apply {
+            gravity = Gravity.CENTER
+            setBackgroundColor(Palette.bg)
+            setPadding(ui.dp(22), ui.dp(22), ui.dp(22), ui.dp(22))
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { visibility = View.GONE }
+        }
+        view = FrameLayout(host).apply {
+            addView(ui.scroll(page))
+            addView(resultView, FrameLayout.LayoutParams(-1, -1))
+        }
+        render()
+    }
+
+    override fun onShow() {
+        updateTracking()
+        lastResultSeq = TimerService.live?.resultSeq ?: 0
+        render()
+    }
+
+    override fun onHide() {
+        stopPreview()
+    }
+
+    override fun onTick() {
+        updateTracking()
+        TimerService.error?.let { TimerService.error = null; host.message(it) }
+        val snap = TimerService.live
+        if (snap != null && snap.resultSeq > lastResultSeq) {
+            lastResultSeq = snap.resultSeq
+            snap.lastResult?.let { showResult(it) }
+        }
+        render()
+    }
+
+    override fun onBack(): Boolean {
+        if (resultView.visibility != View.VISIBLE) return false
+        resultView.visibility = View.GONE
+        return true
+    }
+
+    private fun updateTracking() {
+        val active = TimerService.live != null
+        if (!active && !previewStarted && host.hasPermission() && host.gpsEnabled()) {
+            previewStarted = true
+            locations.start()
+        } else if (active && previewStarted) {
+            stopPreview()
+        } else if (previewStarted && (!host.hasPermission() || !host.gpsEnabled())) {
+            stopPreview()
+        }
+    }
+
+    private fun stopPreview() {
+        previewStarted = false
+        locations.stop()
+        previewSpeedKmh = 0.0
+        lastAccuracy = null
+        shownSpeed = 0.0
+    }
+
+    private fun onPreviewLocation(location: Location) {
+        lastAccuracy = if (location.hasAccuracy()) location.accuracy else null
+        if (location.hasSpeed() && location.speed > RunEngine.STILL_SPEED) {
+            previewSpeedKmh = location.speed * 3.6
+        } else previewSpeedKmh = 0.0
+        TimerService.lastSpeed = previewSpeedKmh / 3.6
+    }
+
+    private fun toggle() {
+        if (TimerService.live != null) {
+            try {
+                TimerService.send(host, TimerService.ACTION_DISARM)
+            } catch (e: Exception) {
+                host.message("Could not stop the speed test: ${e.message}")
+            }
+        } else {
+            if (!host.hasPermission() || !host.gpsEnabled()) {
+                host.openFix()
+                return
+            }
+            try {
+                TimerService.send(host, TimerService.ACTION_ARM, targetKmh)
+            } catch (e: Exception) {
+                host.message("Android would not start the speed test: ${e.message}")
+            }
+        }
+        render()
+    }
+
+    private fun selectTarget(kmh: Int, custom: Boolean) {
+        targetKmh = kmh.coerceIn(RunEngine.MIN_TARGET_KMH, RunEngine.MAX_TARGET_KMH)
+        customSelected = custom
+        if (!custom) {
+            history.preset = targetKmh
+        }
+        if (TimerService.live != null) {
+            try {
+                TimerService.send(host, TimerService.ACTION_TARGET, targetKmh)
+            } catch (_: Exception) { /* keep UI state */ }
+        }
+        styleTargets()
+        render()
+    }
+
+    private fun styleTargets() {
+        presetButtons.forEach { (kmh, button) -> ui.select(button, !customSelected && kmh == targetKmh) }
+        customChip.text = if (customSelected) "0–$targetKmh" else "CUSTOM"
+        ui.select(customChip, customSelected)
+    }
+
+    private fun askCustomTarget() {
+        val input = EditText(host).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "10 – ${RunEngine.MAX_TARGET_KMH}"
+            setText(history.customTarget.toString())
+            setSelection(text.length)
+        }
+        val pad = ui.dp(20)
+        AlertDialog.Builder(host)
+            .setTitle("Set your own target speed")
+            .setMessage("Enter target speed in km/h (10–${RunEngine.MAX_TARGET_KMH})")
+            .setView(input.apply { setPadding(pad, ui.dp(8), pad, ui.dp(8)) })
+            .setPositiveButton("Set") { _, _ ->
+                val value = input.text.toString().toIntOrNull()
+                if (value == null || value !in RunEngine.MIN_TARGET_KMH..RunEngine.MAX_TARGET_KMH) {
+                    host.message("Enter a speed between ${RunEngine.MIN_TARGET_KMH} and ${RunEngine.MAX_TARGET_KMH} km/h")
+                } else {
+                    history.customTarget = value
+                    selectTarget(value, true)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun render() {
+        val snap = TimerService.live
+        val permitted = host.hasPermission()
+        val enabled = host.gpsEnabled()
+        val phase = snap?.phase ?: RunEngine.Phase.IDLE
+        val accuracy = snap?.let { null } ?: lastAccuracy
+
+        fixButton.visibility = if (permitted && enabled) View.GONE else View.VISIBLE
+        fixButton.text = if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION"
+        gpsText.text = when {
+            !permitted -> "● PRECISE LOCATION NOT ALLOWED"
+            !enabled -> "● LOCATION IS OFF"
+            snap != null && !snap.goodSignal -> "● WAITING FOR ACCURATE GPS…"
+            accuracy == null -> "● SEARCHING FOR GPS…"
+            accuracy <= 8 -> "● GPS EXCELLENT  ±%.0f m".format(Locale.US, accuracy)
+            accuracy <= 15 -> "● GPS GOOD  ±%.0f m".format(Locale.US, accuracy)
+            else -> "● GPS WEAK  ±%.0f m: not counted".format(Locale.US, accuracy)
+        }
+        gpsText.setTextColor(if (permitted && enabled && (snap == null || snap.goodSignal)) Palette.green else Palette.orangeDark)
+
+        val (pillText, pillBg, pillFg) = when {
+            !permitted || !enabled -> Triple("GPS REQUIRED", Palette.redSoft, Palette.red)
+            phase == RunEngine.Phase.RUNNING -> Triple("● TIMING LAUNCH", Palette.greenSoft, Palette.green)
+            phase == RunEngine.Phase.ARMED -> Triple("● ARMED · WAIT FOR MOVEMENT", Palette.greenSoft, Palette.green)
+            phase == RunEngine.Phase.WAIT_STILL -> Triple("RE-ARMING · COME TO A STOP", Palette.blueSoft, Palette.blue)
+            snap?.message != null -> Triple("RE-ARMING", Palette.orangeSoft, Palette.orangeDark)
+            else -> Triple("READY · PRESS START", Palette.blueSoft, Palette.blue)
+        }
+        statusPill.text = pillText
+        statusPill.background = ui.box(pillBg, 20)
+        statusPill.setTextColor(pillFg)
+
+        val speed = snap?.speedKmh ?: previewSpeedKmh
+        shownSpeed += (speed - shownSpeed) * 0.35
+        val target = snap?.targetKmh ?: targetKmh
+        gauge.setSpeed(
+            shownSpeed, target, history.vehicle.maxGaugeKmh, "KM/H",
+            when {
+                phase == RunEngine.Phase.RUNNING -> "TARGET 0–$target"
+                phase == RunEngine.Phase.ARMED -> "WAITING FOR LAUNCH"
+                phase == RunEngine.Phase.WAIT_STILL -> "STOP TO RE-ARM"
+                else -> "AUTO START ENABLED"
+            }
+        )
+
+        timerText.text = "%.2f s".format(Locale.US, snap?.elapsedSeconds ?: 0.0)
+        targetLabel.text = "0–$target KM/H  ·  ${history.vehicle.label}"
+        maxTile.value.text = "%.0f".format(Locale.US, snap?.maxKmh ?: 0.0)
+        accelTile.value.text = "%.1f".format(Locale.US, snap?.accel ?: 0.0)
+        peakTile.value.text = "%.1f".format(Locale.US, snap?.peakAccel ?: 0.0)
+        val best = history.bestByTarget()[target]?.result?.seconds
+        bestTile.value.text = best?.let { "%.2f".format(Locale.US, it) } ?: "—"
+
+        val active = snap != null
+        startButton.text = if (active) "■  STOP AUTO TEST" else "▶  START AUTO TEST"
+        startButton.background = ui.box(if (active) Palette.red else Palette.orange, 16)
+        styleTargets()
+        if (lastPhase != phase) {
+            lastPhase = phase
+            if (phase == RunEngine.Phase.RUNNING) resultView.visibility = View.GONE
+        }
+        host.keepAwake(active || snap?.phase == RunEngine.Phase.RUNNING)
+    }
+
+    private fun showResult(r: RunEngine.Result) {
+        timerText.text = "%.2f s".format(Locale.US, r.seconds)
+        val best = history.bestByTarget()[r.targetKmh]?.result?.seconds
+        resultView.removeAllViews()
+        fun line(text: String, size: Float, color: Int) =
+            resultView.addView(ui.label(text, size, color), LinearLayout.LayoutParams(-1, -2))
+        line("TEST COMPLETE", 14f, Palette.orangeDark)
+        line("0–${r.targetKmh} KM/H  ·  ${history.vehicle.label}", 22f, Palette.ink)
+        line("%.2f".format(Locale.US, r.seconds), 88f, Palette.orange)
+        line("SECONDS (GPS estimate)", 15f, Palette.muted)
+        line("Max speed  %.1f km/h   ·   Peak acceleration  %.1f m/s²"
+            .format(Locale.US, r.maxKmh, r.peakAccel), 15f, Palette.ink)
+        if (best != null) line("Best for 0–${r.targetKmh}:  %.2f s".format(Locale.US, best), 15f, Palette.green)
+        line("SAVED · RE-ARMING AUTOMATICALLY", 13f, Palette.green)
+        line("Tap to close. Just stop and launch again for another run.", 13f, Palette.muted)
+        resultView.visibility = View.VISIBLE
+    }
+
+    private fun showHistory() {
+        val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val runs = history.all()
+        val best = history.bestByTarget().entries.joinToString("\n") { (target, run) ->
+            "Best 0–$target (${run.vehicle.label}):  %.2f s".format(Locale.US, run.result.seconds)
+        }
+        val text = if (runs.isEmpty()) "No runs saved yet." else best + "\n\n" + runs.take(40).joinToString("\n\n") {
+            val r = it.result
+            "${format.format(Date(it.dateMs))}  ·  ${it.vehicle.label}\n0–${r.targetKmh} km/h:  %.2f s\nMax %.1f km/h  ·  Peak %.1f m/s²"
+                .format(Locale.US, r.seconds, r.maxKmh, r.peakAccel)
+        }
+        AlertDialog.Builder(host)
+            .setTitle("Run history")
+            .setMessage(text)
+            .setPositiveButton("Close", null)
+            .setNegativeButton("Clear all") { _, _ ->
+                AlertDialog.Builder(host)
+                    .setMessage("Delete all saved speed tests?")
+                    .setPositiveButton("Delete") { _, _ -> history.clear() }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            .show()
+    }
+}

@@ -1,33 +1,62 @@
-# RX100 V2.2: Complete Ride Analytics Edition
+# 2Stroke 3.0 — Ride Tracker & Automatic Speed Test
 
-## Put it on a new GitHub repository (one time)
-1. Create a **Private** repository (the project contains your app signing key).
-2. Add file > Create new file. Name it `.github/workflows/build-apk.yml`, paste the whole
-   `build-apk.yml` file, and commit to `main`.
-3. Add file > Upload files. Upload `RX100-V2.2-AUTO-EXTRACT.zip` itself (do not unzip) and commit.
-4. Open the **Actions** tab and wait for **Build RX100 APK** to turn green.
+Car and bike ride tracker with route history, analytics, and hands-free acceleration timing.
+Installs directly over RX100 / 2Stroke V2.2 using the same signing key (`com.rx100.speed`),
+so your existing rides and run history are preserved.
+
+> **Install over your old app. Do not uninstall first**, or your saved ride history is deleted.
 
 ## Download the APK
-Open **Releases** and download `RX100-V2.2-release.apk` (or take the `RX100-V2.2-APKs`
-artifact from the Actions run). Open it on the phone and allow installing from that source.
-Install over your old app. **Do not uninstall first**, or your run history is deleted.
+Open **Releases** and install `2Stroke-3.0-release.apk` (or take the APK artifact from the
+**Actions** tab). Allow installing from this source when Android asks.
 
-## First ride
-1. Allow **precise** location and notifications.
-2. RIDE tab > BACKGROUND TRACKING HELP > set battery use to Unrestricted.
-3. Press START RIDE outdoors. Press STOP RIDE when finished; only saved rides count in totals.
+## Automatic speed test (no manual start/stop of timing)
+1. Open the **TIMER** tab, choose **BIKE** or **CAR**, and pick a target:
+   - BIKE: `0–40`, `0–50`, `0–60`, `0–100` km/h
+   - CAR: `0–60`, `0–100`, `0–120`, `0–160` km/h
+   - **CUSTOM**: any target from `10` to `300` km/h
+2. Press **START AUTO TEST**. **This does not start the clock.**
+3. Sit still or roll off normally. The app watches GPS speed (and the phone's motion sensor)
+   and starts counting **only at the moment the vehicle actually begins to move**.
+   If you are already rolling when you press START, timing starts from your press, never before.
+4. When you reach the target, the time is shown and saved automatically. Come to a stop,
+   launch again, and the next run is timed automatically — no extra button presses.
+5. The test keeps running with the screen locked or while you use other tabs. Press
+   **STOP AUTO TEST** (or the Stop action in the notification) to finish.
+
+Poor GPS accuracy, walking, slow creep, braking, and signal loss never produce a false result.
+
+## Ride tracking
+- Choose **BIKE** or **CAR** in the top bar, on the RIDE tab, or on the TIMER tab.
+- Press **START RIDE** and **STOP RIDE** when you finish. Only saved rides count in totals.
+- Auto-pause after 5 minutes stationary; resumes automatically when you move again.
+- Manual PAUSE requires a manual RESUME.
+- Works with the screen locked (foreground service + wake lock).
+
+## Where you have ridden
+- **MAP** tab shows all your routes, colour-coded by vehicle (orange BIKE, blue CAR), with
+  filters for **THIS / LAST RIDE**, **TODAY**, **EVERYWHERE** and vehicle.
+- Built-in OpenStreetMap map needs internet for map tiles only; your routes stay on the phone.
+- **GOOGLE MAPS** opens your route in the Google Maps app (or browser), and **EXPORT GPX**
+  shares a GPX/KML file you can import into Google Maps / My Maps, Drive or another mapping app.
+- Tap any ride in DAILY, STATS or the ride list to see its speed chart, route, GPS accuracy
+  and delete option.
 
 ## How numbers are calculated
 - Daily km: all saved rides that **started** on that date.
 - Average speed: distance / moving time.
-- GPS fixes worse than 25 m and impossible jumps are ignored. Drift while parked is not counted.
+- GPS fixes worse than 25 m and impossible jumps are ignored; drift while parked is not counted.
 - Top speed needs two agreeing GPS speed readings.
-- Auto-pause after 5 minutes stationary; resumes on movement in the same ride.
-- Manual PAUSE needs a manual RESUME.
 
-## Map
-OpenStreetMap; needs internet for the map pictures only. Routes are stored on the phone.
+## First ride checklist
+1. Allow **precise** location and notifications.
+2. **RIDE** tab > **BACKGROUND TRACKING HELP** > set battery use to *Unrestricted*.
+3. Go outdoors for a clear GPS fix before testing.
 
-## Test these on your phone
-Ride a known distance and compare with the odometer; ride with the screen locked; stop over
-5 minutes and move off; swipe the app away while recording; run the 0-40 timer.
+GPS timing is an estimate. Use only on a closed course or private road, mount your phone
+securely, and never look at the screen while riding.
+
+## Building from source
+The Gradle project lives in the repository root; `rx100.keystore` signs the release build.
+Run `./gradlew testDebugUnitTest assembleRelease` with JDK 17 and Android SDK 35 installed.
+The GitHub Actions workflow runs the tests, builds both APKs, and publishes a Release on push.

@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>/*LEAFLET_CSS*/</style>
+<style>
+  html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: /*MAP_BG*/; }
+  #note { position: absolute; top: 10px; left: 46px; right: 10px; z-index: 1000; display: none;
+          background: #fff; color: #10242E; font: 700 13px sans-serif; padding: 9px 12px; border-radius: 10px;
+          box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  #legend { position: absolute; bottom: 18px; left: 46px; z-index: 1000; display: none;
+            background: rgba(255,255,255,.94); color: #10242E; font: 700 11px sans-serif;
+            padding: 6px 10px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+  #legend span { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+  #legend i { font-style: normal; margin-right: 10px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="note"></div>
+<div id="legend"><i><span style="background:#E8590C"></span>BIKE</i><i><span style="background:#1B78B8"></span>CAR</i></div>
+<script>/*LEAFLET_JS*/</script>
+<script>
+  var map = L.map('map', { zoomControl: true }).setView([20, 78], 4);
+  var note = document.getElementById('note');
+  var legend = document.getElementById('legend');
+  var noTiles = false;
+  var empty = true;
+  function showNote() {
+    var text = empty ? 'No route recorded yet. Start a ride to see it here.' : (noTiles ? 'Map pictures need internet. Your route is still drawn.' : '');
+    note.textContent = text;
+    note.style.display = text ? 'block' : 'none';
+  }
+  var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  tiles.on('tileerror', function () { noTiles = true; showNote(); });
+  tiles.on('tileload', function () { noTiles = false; showNote(); });
+  var layer = L.layerGroup().addTo(map);
+
+  function dot(point, color, radius) {
+    L.circleMarker(point, { radius: radius, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1 }).addTo(layer);
+  }
+
+  // lines: [{color:'#...', points:[[lat,lon],...]}]; here: [lat,lon] or null; ends: mark start and finish
+  function draw(lines, here, fit, ends) {
+    map.invalidateSize();
+    layer.clearLayers();
+    var all = [];
+    var hasBike = false, hasCar = false;
+    lines.forEach(function (item) {
+      var coords = item.points || [];
+      if (!coords.length) return;
+      if (item.color === '#1B78B8') hasCar = true; else hasBike = true;
+      L.polyline(coords, { color: '#ffffff', weight: 8, opacity: 0.9 }).addTo(layer);
+      L.polyline(coords, { color: item.color || '#E8590C', weight: 5, opacity: 0.98 }).addTo(layer);
+      coords.forEach(function (p) { all.push(p); });
+    });
+    if (ends && all.length) {
+      dot(all[0], '#0C7046', 8);
+      if (!here) dot(all[all.length - 1], '#10242E', 8);
+    }
+    if (here) { dot(here, '#0B6894', 9); all.push(here); }
+    empty = all.length === 0;
+    showNote();
+    legend.style.display = (!empty && (hasBike || hasCar)) ? 'block' : 'none';
+    legend.innerHTML = (hasBike ? '<i><span style="background:#E8590C"></span>BIKE</i>' : '') +
+                       (hasCar ? '<i><span style="background:#1B78B8"></span>CAR</i>' : '');
+    if (fit && all.length) map.fitBounds(all, { padding: [30, 30], maxZoom: 16 });
+  }
+</script>
+</body>
+</html>

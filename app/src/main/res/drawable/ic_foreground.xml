@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original badge: a two-stroke roadster over "100" speed stripes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M54,22 a32,32 0 1,0 0.1,0 Z"/>
+    <!-- wheels -->
+    <path android:strokeColor="#10242E" android:strokeWidth="3.5"
+        android:pathData="M27,56 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 M63,56 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"/>
+    <!-- frame, fork and handlebar -->
+    <path android:strokeColor="#10242E" android:strokeWidth="2.8" android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36,56 L45,43 L63,43 L72,56 M45,43 L54,56 L63,43 M63,43 L61,36 L68,34"/>
+    <!-- tank and seat -->
+    <path android:fillColor="#E8590C" android:pathData="M48,43 Q53,33 64,39 L63,44 Z"/>
+    <path android:fillColor="#10242E" android:pathData="M37,40 L49,40 L49,43.5 L39,43.5 Z"/>
+    <path android:fillColor="#0B6E99" android:pathData="M49,48 L59,48 L57,56 L51,56 Z"/>
+    <!-- RX stripes and 100 -->
+    <path android:strokeColor="#0B6E99" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M31,70 L43,70"/>
+    <path android:strokeColor="#E8590C" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M65,70 L77,70"/>
+    <path android:strokeColor="#10242E" android:strokeWidth="2.6" android:strokeLineJoin="round"
+        android:pathData="M47,66 L49,65 L49,76 M54,65.5 h3 v10 h-3 Z M61,65.5 h-0.1"/>
+    <path android:strokeColor="#10242E" android:strokeWidth="2.6" android:strokeLineJoin="round"
+        android:pathData="M60,65.5 h3 v10 h-3 Z"/>
+</vector>

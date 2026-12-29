@@ -1,9 +1,9 @@
-name: Build RX100 APK
+name: Build 2Stroke APK
 
 on:
   push:
     branches: [main, master]
-    paths: ['*.zip', 'RX100/**', 'app/**', '.github/workflows/build-apk.yml']
+    paths: ['app/**', 'gradle/**', '*.gradle*', 'rx100.keystore', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,30 +17,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Extract the newest ZIP and find the Android project
-        shell: bash
-        run: |
-          set -euo pipefail
-          newest=""; newest_time=0
-          while IFS= read -r -d '' z; do
-            t=$(git log -1 --format=%ct -- "$z"); t=${t:-0}
-            if [ "$t" -ge "$newest_time" ]; then newest="$z"; newest_time=$t; fi
-          done < <(find . -maxdepth 1 -type f -iname '*.zip' -print0 | sort -z)
-          if [ -n "$newest" ]; then
-            echo "Using ZIP: $newest"
-            rm -rf "$RUNNER_TEMP/src"; mkdir -p "$RUNNER_TEMP/src"
-            unzip -q "$newest" -d "$RUNNER_TEMP/src"
-            root="$RUNNER_TEMP/src"
-          else
-            echo "No ZIP at repository root, building the files in the repository"
-            root="$PWD"
-          fi
-          project=$(find "$root" -type f \( -name settings.gradle -o -name settings.gradle.kts \) \
-            -not -path '*/__MACOSX/*' -printf '%d %h\n' | sort -n | head -n 1 | cut -d' ' -f2-)
-          if [ -z "$project" ]; then echo "::error::No Android Gradle project found"; exit 1; fi
-          echo "Project: $project"
-          echo "PROJECT=$project" >> "$GITHUB_ENV"
-
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -52,20 +28,20 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Run unit tests
-        run: cd "$PROJECT" && bash ./gradlew --no-daemon testDebugUnitTest
+        run: bash ./gradlew --no-daemon testDebugUnitTest
 
       - name: Build debug and release APKs
-        run: cd "$PROJECT" && bash ./gradlew --no-daemon assembleDebug assembleRelease
+        run: bash ./gradlew --no-daemon assembleDebug assembleRelease
 
       - name: Collect APKs
         run: |
           mkdir -p dist
-          cp "$PROJECT/app/build/outputs/apk/debug/app-debug.apk" dist/RX100-V2.2-debug.apk
-          cp "$PROJECT/app/build/outputs/apk/release/app-release.apk" dist/RX100-V2.2-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/2Stroke-3.0-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/2Stroke-3.0-release.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: RX100-V2.2-APKs
+          name: 2Stroke-3.0-APKs
           path: dist/*.apk
           if-no-files-found: error
 
@@ -73,7 +49,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v2.2-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create "$tag" dist/*.apk --target "$GITHUB_SHA" \
-            --title "RX100 V2.2 (build ${{ github.run_number }})" \
-            --notes "Install RX100-V2.2-release.apk. Built from commit $GITHUB_SHA."
+          tag="v3.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$tag" dist/2Stroke-3.0-release.apk --target "$GITHUB_SHA" \
+            --title "2Stroke 3.0 (build ${{ github.run_number }})" \
+            --notes "Install 2Stroke-3.0-release.apk directly over your existing app — do NOT uninstall first, or your saved ride history will be deleted.
+
+Highlights:
+- Automatic launch speed test: press START once, timing begins only when the vehicle actually moves, and re-arms automatically after each run.
+- Presets 0-40, 0-50, 0-60, 0-100 (bike) / 0-60, 0-100, 0-120, 0-160 (car) plus any custom target 10-300 km/h.
+- Car and bike ride tracking with vehicle-tagged routes, history and statistics.
+- View ridden routes on the built-in map, open them in Google Maps, or export GPX/KML.
+- New speedometer UI with light and dark themes.
+
+Built from commit $GITHUB_SHA."
