@@ -111,6 +111,8 @@ object Fmt {
 
 /** Small helpers for building the screens in code with a consistent visual language. */
 class Ui(val context: Context) {
+    private val selectedState = java.util.WeakHashMap<TextView, Boolean>()
+
     fun dp(v: Int) = (v * context.resources.displayMetrics.density).roundToInt()
 
     fun label(
@@ -205,6 +207,8 @@ class Ui(val context: Context) {
 
     /** Recolours a chip or button made by [chip] / [button]. */
     fun select(view: TextView, selected: Boolean, iconRes: Int? = null) {
+        if (selectedState[view] == selected) return
+        selectedState[view] = selected
         view.background = box(
             if (selected) Palette.orange else Palette.surface,
             21,

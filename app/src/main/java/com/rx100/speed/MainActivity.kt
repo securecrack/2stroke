@@ -37,6 +37,7 @@ import com.rx100.speed.screens.routeOverlay
 import com.rx100.speed.track.RideDb
 import com.rx100.speed.track.TrackingService
 import com.rx100.speed.ui.Fmt
+import com.rx100.speed.ui.MeterMode
 import com.rx100.speed.ui.Palette
 import com.rx100.speed.ui.RouteExport
 import com.rx100.speed.ui.RouteExport.ExportRide
@@ -64,6 +65,7 @@ class MainActivity : Activity() {
     private val tabNames = arrayOf("RIDE", "TIMER", "DAILY", "STATS", "MAP")
     private lateinit var content: FrameLayout
     private lateinit var overlayHost: FrameLayout
+    private lateinit var meterToggle: TextView
     private var overlay: Overlay? = null
     private var tab = 0
     private var resumed = false
@@ -226,8 +228,9 @@ class MainActivity : Activity() {
                 letterSpacing = 0.06f
                 setPadding(ui.dp(10), 0, 0, 0)
             })
-            addView(ui.label("RIDE TRACKER  ·  SPEED TEST", 10f, Palette.muted, gravity = Gravity.START).apply {
-                letterSpacing = 0.09f
+            addView(ui.label("RIDE TRACKER  ·  SPEED TEST", 9f, Palette.muted, gravity = Gravity.START).apply {
+                letterSpacing = 0.06f
+                maxLines = 1
                 setPadding(ui.dp(10), 0, 0, 0)
             })
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -238,6 +241,15 @@ class MainActivity : Activity() {
             setVehicle(next)
         }.apply { minimumWidth = ui.dp(82); minHeight = ui.dp(40) }
         top.addView(vehicleBadge, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
+
+        meterToggle = ui.button(
+            if (history.meterMode == MeterMode.ANALOG) "ANALOG" else "DIGITAL",
+            Palette.surface, Palette.ink, 10f
+        ) { toggleMeterMode() }.apply {
+            minimumWidth = ui.dp(70)
+            minHeight = ui.dp(40)
+        }
+        top.addView(meterToggle, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
 
         val theme = ImageView(this).apply {
             setImageResource(R.drawable.ic_theme)
@@ -305,6 +317,12 @@ class MainActivity : Activity() {
     private fun toggleTheme() {
         history.night = !history.night
         recreate()
+    }
+
+    private fun toggleMeterMode() {
+        history.meterMode = if (history.meterMode == MeterMode.ANALOG) MeterMode.DIGITAL else MeterMode.ANALOG
+        meterToggle.text = if (history.meterMode == MeterMode.ANALOG) "ANALOG" else "DIGITAL"
+        screens.values.forEach { it.onMeterModeChanged() }
     }
 
     fun keepAwake(on: Boolean) {

@@ -2,6 +2,7 @@ package com.rx100.speed
 
 import android.content.Context
 import com.rx100.speed.engine.RunEngine
+import com.rx100.speed.ui.MeterMode
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,6 +35,10 @@ class HistoryStore(context: Context) {
     var night: Boolean
         get() = prefs.getBoolean("night", false)
         set(value) = prefs.edit().putBoolean("night", value).apply()
+
+    var meterMode: MeterMode
+        get() = if (prefs.getString("meter_mode", "ANALOG") == "DIGITAL") MeterMode.DIGITAL else MeterMode.ANALOG
+        set(value) = prefs.edit().putString("meter_mode", value.name).apply()
 
     fun add(run: Run) {
         val old = read()

@@ -17,7 +17,7 @@ import com.rx100.speed.track.Summary
 import com.rx100.speed.track.TrackingService
 import com.rx100.speed.ui.Fmt
 import com.rx100.speed.ui.Palette
-import com.rx100.speed.ui.SpeedGaugeView
+import com.rx100.speed.ui.MeterView
 import com.rx100.speed.ui.TwoStrokeArtView
 import java.time.LocalDate
 
@@ -28,7 +28,7 @@ class RideScreen(host: MainActivity) : Screen(host) {
     private val today = ui.label("", 14f, Palette.blue)
     private val gps = ui.label("", 13f, Palette.orangeDark)
     private val status = ui.pill("READY WHEN YOU ARE", Palette.blueSoft, Palette.blue)
-    private val gauge = SpeedGaugeView(host)
+    private val gauge = MeterView(host)
     private val distance = ui.Tile("DISTANCE KM", "0.00")
     private val duration = ui.Tile("RIDE TIME", "0:00:00")
     private val moving = ui.Tile("MOVING TIME", "0:00:00")
@@ -58,6 +58,8 @@ class RideScreen(host: MainActivity) : Screen(host) {
     private var previewSpeed = 0.0
     private var previewAt = 0L
     private var shownSpeed = 0.0
+    private var lastPillBg = 0
+    private var lastPillFg = 0
     private var lastLiveId = -1L
     private var ticks = 0
 
@@ -93,7 +95,8 @@ class RideScreen(host: MainActivity) : Screen(host) {
         hero.gravity = Gravity.CENTER_HORIZONTAL
         hero.addView(status, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = ui.dp(2) })
         val gaugeWrap = LinearLayout(host).apply { gravity = Gravity.CENTER }
-        gaugeWrap.addView(gauge, LinearLayout.LayoutParams(ui.dp(256), ui.dp(256)))
+        gauge.setMode(host.history.meterMode)
+        gaugeWrap.addView(gauge, LinearLayout.LayoutParams(ui.dp(272), ui.dp(272)))
         hero.addView(gaugeWrap)
         ui.add(page, hero, top = 8)
 
@@ -138,6 +141,10 @@ class RideScreen(host: MainActivity) : Screen(host) {
         renderSettings()
     }
 
+    override fun onMeterModeChanged() {
+        gauge.setMode(host.history.meterMode)
+    }
+
     override fun onHide() = stopPreview()
 
     private fun reload() {
@@ -173,7 +180,7 @@ class RideScreen(host: MainActivity) : Screen(host) {
         val enabled = host.gpsEnabled()
         if (live == null && permitted && enabled) startPreview() else stopPreview()
         fix.visibility = if (permitted && enabled) View.GONE else View.VISIBLE
-        fix.text = if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION"
+        fix.setTextIfChanged(if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION")
         start.visibility = if (live == null) View.VISIBLE else View.GONE
         controls.visibility = if (live == null) View.GONE else View.VISIBLE
         host.keepAwake(live != null && host.keepScreen && live.mode == Mode.RECORDING)
@@ -186,8 +193,8 @@ class RideScreen(host: MainActivity) : Screen(host) {
 
     private fun show(live: Live?, accuracy: Double?) {
         val rideM = live?.totals?.distanceM ?: 0.0
-        odometer.text = "${Fmt.km(saved.distanceM + rideM, 1)} km"
-        today.text = "Today: ${Fmt.km(todaySaved.distanceM, 1)} km in ${todaySaved.rides} saved rides"
+        odometer.setTextIfChanged("${Fmt.km(saved.distanceM + rideM, 1)} km")
+        today.setTextIfChanged("Today: ${Fmt.km(todaySaved.distanceM, 1)} km in ${todaySaved.rides} saved rides")
 
         val v = when {
             live != null -> live.speed
@@ -195,6 +202,7 @@ class RideScreen(host: MainActivity) : Screen(host) {
             else -> 0.0
         }
         shownSpeed += (v * 3.6 - shownSpeed) * 0.35
+        if (kotlin.math.abs(v * 3.6 - shownSpeed) < 0.05) shownSpeed = v * 3.6
         gauge.setSpeed(
             shownSpeed, null, host.history.vehicle.maxGaugeKmh, "KM/H",
             when (live?.mode) {
@@ -213,19 +221,23 @@ class RideScreen(host: MainActivity) : Screen(host) {
             live.moving -> Triple("● RECORDING", Palette.greenSoft, Palette.green)
             else -> Triple("● RECORDING · STOPPED", Palette.blueSoft, Palette.blue)
         }
-        status.text = pillText
-        status.background = ui.box(pillBg, 20)
-        status.setTextColor(pillFg)
+        status.setTextIfChanged(pillText)
+        if (pillBg != lastPillBg || pillFg != lastPillFg) {
+            lastPillBg = pillBg; lastPillFg = pillFg
+            status.background = ui.box(pillBg, 20)
+            status.setTextColor(pillFg)
+        }
 
         val t = live?.totals
-        distance.value.text = Fmt.km(rideM)
-        duration.value.text = Fmt.duration(live?.elapsedMs ?: 0)
-        moving.value.text = Fmt.duration(t?.movingMs ?: 0)
-        paused.value.text = Fmt.duration(t?.pausedMs ?: 0)
-        average.value.text =
+        distance.value.setTextIfChanged(Fmt.km(rideM))
+        duration.value.setTextIfChanged(Fmt.duration(live?.elapsedMs ?: 0))
+        moving.value.setTextIfChanged(Fmt.duration(t?.movingMs ?: 0))
+        paused.value.setTextIfChanged(Fmt.duration(t?.pausedMs ?: 0))
+        average.value.setTextIfChanged(
             if (t != null && t.movingMs > 0) Fmt.kmh(t.distanceM / (t.movingMs / 1000.0)) else "—"
-        top.value.text = if (t != null && t.topSpeed > 0) Fmt.kmh(t.topSpeed) else "—"
-        pause.text = if (live?.mode == Mode.MANUAL_PAUSED) "▶  RESUME" else "❚❚  PAUSE"
+        )
+        top.value.setTextIfChanged(if (t != null && t.topSpeed > 0) Fmt.kmh(t.topSpeed) else "—")
+        pause.setTextIfChanged(if (live?.mode == Mode.MANUAL_PAUSED) "▶  RESUME" else "❚❚  PAUSE")
     }
 
     private fun showGps(permitted: Boolean, enabled: Boolean, accuracy: Double?) {
@@ -238,7 +250,7 @@ class RideScreen(host: MainActivity) : Screen(host) {
             accuracy <= RideEngine.MAX_ACCURACY_M -> "▮▮▯▯  GPS FAIR  ±%.0f m".format(accuracy) to Palette.orangeDark
             else -> "▮▯▯▯  GPS WEAK  ±%.0f m: not counted".format(accuracy) to Palette.red
         }
-        gps.text = text
+        gps.setTextIfChanged(text)
         gps.setTextColor(color)
     }
 

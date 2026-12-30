@@ -18,7 +18,7 @@ import com.rx100.speed.Vehicle
 import com.rx100.speed.engine.RunEngine
 import com.rx100.speed.engine.TimerService
 import com.rx100.speed.ui.Palette
-import com.rx100.speed.ui.SpeedGaugeView
+import com.rx100.speed.ui.MeterView
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,7 +33,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
 
     private val gpsText = ui.label("", 12f, Palette.orangeDark)
     private val statusPill = ui.pill("READY", Palette.blueSoft, Palette.blue)
-    private val gauge = SpeedGaugeView(host)
+    private val gauge = MeterView(host)
     private val timerText = ui.label("0.00 s", 44f, Palette.orangeDark)
     private val targetLabel = ui.label("", 13f, Palette.muted)
     private val maxTile = ui.Tile("MAX KM/H", "0")
@@ -59,6 +59,9 @@ class TimerScreen(host: MainActivity) : Screen(host) {
     private var lastResultSeq = 0
     private var shownSpeed = 0.0
     private var lastPhase: RunEngine.Phase? = null
+    private var lastPillBg = 0
+    private var lastPillFg = 0
+    private var lastStartBg = 0
 
     override val view: View
 
@@ -94,10 +97,11 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val hero = ui.card(border = false)
         hero.addView(statusPill)
         val gaugeWrap = FrameLayout(host)
-        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(320), ui.dp(320)).apply {
+        gauge.setMode(history.meterMode)
+        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(320), ui.dp(300)).apply {
             gravity = Gravity.CENTER
         })
-        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(320)))
+        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(300)))
         ui.add(hero, timerText)
         ui.add(hero, targetLabel, top = 2)
         ui.add(page, hero, top = 8)
@@ -145,6 +149,10 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         updateTracking()
         lastResultSeq = TimerService.live?.resultSeq ?: 0
         render()
+    }
+
+    override fun onMeterModeChanged() {
+        gauge.setMode(history.meterMode)
     }
 
     override fun onHide() {
@@ -234,7 +242,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
 
     private fun styleTargets() {
         presetButtons.forEach { (kmh, button) -> ui.select(button, !customSelected && kmh == targetKmh) }
-        customChip.text = if (customSelected) "0–$targetKmh" else "CUSTOM"
+        customChip.setTextIfChanged(if (customSelected) "0–$targetKmh" else "CUSTOM")
         ui.select(customChip, customSelected)
     }
 
@@ -271,8 +279,8 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val accuracy = snap?.let { null } ?: lastAccuracy
 
         fixButton.visibility = if (permitted && enabled) View.GONE else View.VISIBLE
-        fixButton.text = if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION"
-        gpsText.text = when {
+        fixButton.setTextIfChanged(if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION")
+        gpsText.setTextIfChanged(when {
             !permitted -> "● PRECISE LOCATION NOT ALLOWED"
             !enabled -> "● LOCATION IS OFF"
             snap != null && !snap.goodSignal -> "● WAITING FOR ACCURATE GPS…"
@@ -280,7 +288,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
             accuracy <= 8 -> "● GPS EXCELLENT  ±%.0f m".format(Locale.US, accuracy)
             accuracy <= 15 -> "● GPS GOOD  ±%.0f m".format(Locale.US, accuracy)
             else -> "● GPS WEAK  ±%.0f m: not counted".format(Locale.US, accuracy)
-        }
+        })
         gpsText.setTextColor(if (permitted && enabled && (snap == null || snap.goodSignal)) Palette.green else Palette.orangeDark)
 
         val (pillText, pillBg, pillFg) = when {
@@ -291,12 +299,16 @@ class TimerScreen(host: MainActivity) : Screen(host) {
             snap?.message != null -> Triple("RE-ARMING", Palette.orangeSoft, Palette.orangeDark)
             else -> Triple("READY · PRESS START", Palette.blueSoft, Palette.blue)
         }
-        statusPill.text = pillText
-        statusPill.background = ui.box(pillBg, 20)
-        statusPill.setTextColor(pillFg)
+        statusPill.setTextIfChanged(pillText)
+        if (pillBg != lastPillBg || pillFg != lastPillFg) {
+            lastPillBg = pillBg; lastPillFg = pillFg
+            statusPill.background = ui.box(pillBg, 20)
+            statusPill.setTextColor(pillFg)
+        }
 
         val speed = snap?.speedKmh ?: previewSpeedKmh
         shownSpeed += (speed - shownSpeed) * 0.35
+        if (kotlin.math.abs(speed - shownSpeed) < 0.05) shownSpeed = speed
         val target = snap?.targetKmh ?: targetKmh
         gauge.setSpeed(
             shownSpeed, target, history.vehicle.maxGaugeKmh, "KM/H",
@@ -308,17 +320,21 @@ class TimerScreen(host: MainActivity) : Screen(host) {
             }
         )
 
-        timerText.text = "%.2f s".format(Locale.US, snap?.elapsedSeconds ?: 0.0)
-        targetLabel.text = "0–$target KM/H  ·  ${history.vehicle.label}"
-        maxTile.value.text = "%.0f".format(Locale.US, snap?.maxKmh ?: 0.0)
-        accelTile.value.text = "%.1f".format(Locale.US, snap?.accel ?: 0.0)
-        peakTile.value.text = "%.1f".format(Locale.US, snap?.peakAccel ?: 0.0)
+        timerText.setTextIfChanged("%.2f s".format(Locale.US, snap?.elapsedSeconds ?: 0.0))
+        targetLabel.setTextIfChanged("0–$target KM/H  ·  ${history.vehicle.label}")
+        maxTile.value.setTextIfChanged("%.0f".format(Locale.US, snap?.maxKmh ?: 0.0))
+        accelTile.value.setTextIfChanged("%.1f".format(Locale.US, snap?.accel ?: 0.0))
+        peakTile.value.setTextIfChanged("%.1f".format(Locale.US, snap?.peakAccel ?: 0.0))
         val best = history.bestByTarget()[target]?.result?.seconds
-        bestTile.value.text = best?.let { "%.2f".format(Locale.US, it) } ?: "—"
+        bestTile.value.setTextIfChanged(best?.let { "%.2f".format(Locale.US, it) } ?: "—")
 
         val active = snap != null
-        startButton.text = if (active) "■  STOP AUTO TEST" else "▶  START AUTO TEST"
-        startButton.background = ui.box(if (active) Palette.red else Palette.orange, 16)
+        startButton.setTextIfChanged(if (active) "■  STOP AUTO TEST" else "▶  START AUTO TEST")
+        val startBg = if (active) Palette.red else Palette.orange
+        if (startBg != lastStartBg) {
+            lastStartBg = startBg
+            startButton.background = ui.box(startBg, 16)
+        }
         styleTargets()
         if (lastPhase != phase) {
             lastPhase = phase

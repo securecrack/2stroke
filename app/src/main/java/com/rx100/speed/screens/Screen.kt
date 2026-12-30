@@ -3,6 +3,7 @@ package com.rx100.speed.screens
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.rx100.speed.MainActivity
 import com.rx100.speed.R
 import com.rx100.speed.track.Ride
@@ -12,6 +13,11 @@ import com.rx100.speed.ui.Palette
 import com.rx100.speed.ui.Ui
 import java.time.LocalDate
 
+/** Avoid repeated accessibility events (and relayouts) when a live value has not changed. */
+fun TextView.setTextIfChanged(value: String) {
+    if (text?.toString() != value) text = value
+}
+
 /** One tab of the app. [onShow] and [onHide] also follow the activity's resume and pause. */
 abstract class Screen(protected val host: MainActivity) {
     protected val ui: Ui = host.ui
@@ -20,6 +26,7 @@ abstract class Screen(protected val host: MainActivity) {
     open fun onHide() {}
     /** Called ten times a second while the tab is visible. */
     open fun onTick() {}
+    open fun onMeterModeChanged() {}
     /** Return true if the back button was used up. */
     open fun onBack() = false
 }
