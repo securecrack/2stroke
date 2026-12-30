@@ -11,8 +11,8 @@ android {
         applicationId = "com.rx100.speed"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "3.0"
+        versionCode = 31
+        versionName = "3.0.1"
     }
 
     // Personal sideloading key, identical to V2.2 so updates install over the old app

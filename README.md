@@ -7,10 +7,14 @@ so your existing rides and run history are preserved.
 > **Install over your old app. Do not uninstall first**, or your saved ride history is deleted.
 
 ## Download the APK
-Open **Releases** and install `2Stroke-3.0-release.apk` (or take the APK artifact from the
+Open **Releases** and install `2Stroke-3.0.1-release.apk` (or take the APK artifact from the
 **Actions** tab). Allow installing from this source when Android asks.
 
 ## Automatic speed test (no manual start/stop of timing)
+The TIMER tab features a **retro RX100-style analog speedometer**: chrome bezel, black dial,
+cream numerals, red sweep needle and a red target marker on the scale, plus a small odometer-style
+digital speed window.
+
 1. Open the **TIMER** tab, choose **BIKE** or **CAR**, and pick a target:
    - BIKE: `0–40`, `0–50`, `0–60`, `0–100` km/h
    - CAR: `0–60`, `0–100`, `0–120`, `0–160` km/h

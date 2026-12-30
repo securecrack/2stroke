@@ -73,7 +73,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         lastResultSeq = TimerService.live?.resultSeq ?: 0
 
         val page = ui.column()
-        ui.add(page, ui.title("SPEED TEST", "Hands-free timing · starts when you move"))
+        ui.add(page, ui.title("SPEED TEST", "Retro analog meter · timing starts when you move"))
 
         val gpsCard = ui.card()
         ui.add(gpsCard, gpsText)
@@ -94,10 +94,10 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val hero = ui.card(border = false)
         hero.addView(statusPill)
         val gaugeWrap = FrameLayout(host)
-        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(280), ui.dp(280)).apply {
+        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(320), ui.dp(320)).apply {
             gravity = Gravity.CENTER
         })
-        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(272)))
+        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(320)))
         ui.add(hero, timerText)
         ui.add(hero, targetLabel, top = 2)
         ui.add(page, hero, top = 8)
