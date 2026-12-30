@@ -7,7 +7,7 @@ so your existing rides and run history are preserved.
 > **Install over your old app. Do not uninstall first**, or your saved ride history is deleted.
 
 ## Download the APK
-Open **Releases** and install `2Stroke-3.0.2-release.apk` (or take the APK artifact from the
+Open **Releases** and install `2Stroke-3.0.3-release.apk` (or take the APK artifact from the
 **Actions** tab). Allow installing from this source when Android asks.
 
 ## Automatic speed test (no manual start/stop of timing)
@@ -20,14 +20,20 @@ bar). Your choice is remembered.
    - BIKE: `0–40`, `0–50`, `0–60`, `0–100` km/h
    - CAR: `0–60`, `0–100`, `0–120`, `0–160` km/h
    - **CUSTOM**: any target from `10` to `300` km/h
-2. Press **START AUTO TEST**. **This does not start the clock.**
+2. Press **START SPEED TEST**. **This does not start the clock** — it only arms the bike's
+   movement detection. The timer stays at `0.00 s` until you actually move.
 3. Sit still or roll off normally. The app watches GPS speed (and the phone's motion sensor)
    and starts counting **only at the moment the vehicle actually begins to move**.
    If you are already rolling when you press START, timing starts from your press, never before.
 4. When you reach the target, the time is shown and saved automatically. Come to a stop,
    launch again, and the next run is timed automatically — no extra button presses.
 5. The test keeps running with the screen locked or while you use other tabs. Press
-   **STOP AUTO TEST** (or the Stop action in the notification) to finish.
+   **STOP SPEED TEST** (or the Stop action in the notification) to finish.
+
+### Second START: how many km you rode
+The TIMER tab has a separate **START KM COUNTER** button. It records the distance you cover,
+updates **KM COVERED** live and saves the ride to your history and the MAP tab when you press
+**STOP KM COUNTER**. It works independently of the speed test, so you can use either or both.
 
 Poor GPS accuracy, walking, slow creep, braking, and signal loss never produce a false result.
 
@@ -65,4 +71,5 @@ securely, and never look at the screen while riding.
 The Gradle project lives in the repository root; `rx100.keystore` signs the release build.
 Run `./gradlew testDebugUnitTest assembleRelease` with JDK 17 and Android SDK 35 installed.
 The GitHub Actions workflow runs the tests, builds both APKs, and publishes a Release on push.
+
 
