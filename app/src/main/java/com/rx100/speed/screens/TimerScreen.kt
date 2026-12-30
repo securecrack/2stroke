@@ -43,9 +43,8 @@ class TimerScreen(host: MainActivity) : Screen(host) {
     private val peakTile = ui.Tile("PEAK · M/S²", "0.0")
     private val bestTile = ui.Tile("BEST · S", "—")
     private val kmTile = ui.Tile("KM COVERED", "0.00")
-    private val startButton = ui.button("▶  START SPEED TEST", Palette.orange, Color.WHITE, 13f) { toggle() }
-    private val kmButton = ui.button("▶  START KM COUNTER", Palette.blue, Color.WHITE, 13f) { toggleKm() }
-    private val startRow = ui.rowFixed(startButton, kmButton, height = ui.dp(64))
+    private val startButton = ui.button("▶  START SPEED TEST", Palette.orange, Color.WHITE, 16f) { toggle() }
+    private val kmButton = ui.button("▶  START LONG RIDE · KM COUNTER", Palette.blue, Color.WHITE, 16f) { toggleKm() }
     private val historyButton = ui.button("RUN HISTORY", Palette.surface, Palette.ink, 13f) { showHistory() }
     private val mapButton = ui.button("VIEW ON MAP", Palette.surface, Palette.ink, 13f) { host.showTab(4) }
     private val fixButton = ui.button("", Palette.orange, Color.WHITE) { host.openFix() }
@@ -94,7 +93,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         ui.add(page, ui.row(*vehicleChips.values.toTypedArray()))
         vehicleChips.forEach { (v, b) -> ui.select(b, v == history.vehicle) }
 
-        ui.add(page, ui.section("TARGET SPEED"))
+        ui.add(page, ui.section("SPEED TESTS · TAP A TARGET"))
         val chips = ui.rowFixed(*(defaults.map { kmh ->
             ui.chip("0–$kmh", kmh == targetKmh && !customSelected) {
                 selectTarget(kmh, false)
@@ -102,25 +101,27 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         } + customChip).toTypedArray(), height = ui.dp(46))
         ui.add(page, chips)
 
+        // Both START buttons sit above the meter so they are always visible without scrolling.
+        ui.add(page, ui.label("TWO SEPARATE STARTS", 12f, Palette.orangeDark, gravity = Gravity.START), top = 8)
+        ui.add(page, startButton, top = 4, height = ui.dp(60))
+        ui.add(page, kmButton, top = 6, height = ui.dp(60))
+        ui.add(page, ui.row(bestTile.view, kmTile.view), top = 6)
+        ui.add(page, fixButton, top = 8)
+
         val hero = ui.card(border = false)
         hero.addView(statusPill)
         val gaugeWrap = FrameLayout(host)
         gauge.setMode(history.meterMode)
-        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(320), ui.dp(300)).apply {
+        gaugeWrap.addView(gauge, FrameLayout.LayoutParams(ui.dp(280), ui.dp(260)).apply {
             gravity = Gravity.CENTER
         })
-        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(300)))
+        hero.addView(gaugeWrap, LinearLayout.LayoutParams(-1, ui.dp(260)))
         ui.add(hero, timerText)
         ui.add(hero, targetLabel, top = 2)
         ui.add(page, hero, top = 8)
 
         ui.add(page, ui.row(maxTile.view, accelTile.view, peakTile.view), top = 6)
-        ui.add(page, ui.row(bestTile.view, kmTile.view), top = 2)
         ui.add(page, ui.row(historyButton, mapButton), top = 2)
-
-        ui.add(page, ui.label("TWO SEPARATE STARTS", 12f, Palette.orangeDark, gravity = Gravity.START), top = 10)
-        ui.add(page, startRow, top = 4)
-        ui.add(page, fixButton, top = 8)
 
         ui.add(page, ui.card().apply {
             addView(ui.label("HOW IT WORKS", 12f, Palette.orangeDark, gravity = Gravity.START))
@@ -129,8 +130,8 @@ class TimerScreen(host: MainActivity) : Screen(host) {
                     "   press it. Timing begins only when the bike actually starts moving.\n" +
                     "2. Choose a target (0–40/50/60/100 or CUSTOM); each finished run is saved and\n" +
                     "   the next run re-arms itself automatically.\n" +
-                    "3. START KM COUNTER is separate: it records how many km you ride, saves the\n" +
-                    "   ride to your history and shows it on the MAP tab.\n" +
+                    "3. START LONG RIDE · KM COUNTER is separate: it records how many km you ride,\n" +
+                    "   saves the ride to your history and shows it on the MAP tab.\n" +
                     "4. Both work with the screen locked. Press the matching STOP button to finish.",
                 13f, Palette.muted, bold = false, gravity = Gravity.START
             ).apply { setPadding(0, ui.dp(6), 0, 0) })
@@ -362,13 +363,13 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val active = snap != null
         val kmLive = TrackingService.live
         kmTile.value.setTextIfChanged(Fmt.km(kmLive?.totals?.distanceM ?: lastSavedKm, 2))
-        startButton.setTextIfChanged(if (active) "■  STOP SPEED TEST" else "▶  START SPEED TEST")
+        startButton.setTextIfChanged(if (active) "■  STOP SPEED TEST" else "▶  START SPEED TEST (0–$target)")
         val startBg = if (active) Palette.red else Palette.orange
         if (startBg != lastStartBg) {
             lastStartBg = startBg
             startButton.background = ui.box(startBg, 16)
         }
-        kmButton.setTextIfChanged(if (kmLive != null) "■  STOP KM COUNTER" else "▶  START KM COUNTER")
+        kmButton.setTextIfChanged(if (kmLive != null) "■  STOP LONG RIDE · KM COUNTER" else "▶  START LONG RIDE · KM COUNTER")
         val kmBg = if (kmLive != null) Palette.red else Palette.blue
         if (kmBg != lastKmBg) {
             lastKmBg = kmBg
