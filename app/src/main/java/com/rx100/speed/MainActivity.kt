@@ -114,6 +114,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        timerVisible = tab == 1
         if (!hasPermission() && !askedPermission) requestLocation()
         if (overlay == null) screens[tab]?.onShow()
         handler.post(ticker)
@@ -123,6 +124,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         resumed = false
+        timerVisible = false
         handler.removeCallbacks(ticker)
         screens[tab]?.onHide()
         super.onPause()
@@ -154,6 +156,7 @@ class MainActivity : Activity() {
         if (resumed) screens[tab]?.onHide()
         keepAwake(false)
         tab = index
+        timerVisible = resumed && tab == 1
         val screen = screens.getOrPut(index) {
             when (index) {
                 1 -> TimerScreen(this)
@@ -485,7 +488,10 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private companion object {
+    companion object {
+        /** True while the TIMER tab is on screen, so result popups are not duplicated. */
+        @Volatile var timerVisible = false
+
         const val REQUEST_LOCATION = 1
         const val REQUEST_NOTIFICATIONS = 2
         const val REQUEST_BACKGROUND = 3

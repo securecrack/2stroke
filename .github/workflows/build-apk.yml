@@ -36,12 +36,12 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/2Stroke-3.0.3-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/2Stroke-3.0.3-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/2Stroke-3.0.4-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/2Stroke-3.0.4-release.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: 2Stroke-3.0.3-APKs
+          name: 2Stroke-3.0.4-APKs
           path: dist/*.apk
           if-no-files-found: error
 
@@ -51,10 +51,11 @@ jobs:
         run: |
           tag="v3.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
           {
-            echo "Install 2Stroke-3.0.3-release.apk directly over your existing app — do NOT uninstall first, or your saved ride history will be deleted."
+            echo "Install 2Stroke-3.0.4-release.apk directly over your existing app — do NOT uninstall first, or your saved ride history will be deleted."
             echo ""
             echo "Highlights:"
             echo "- Two separate START buttons on the TIMER tab: START SPEED TEST arms automatic launch timing (the clock starts only when the bike actually moves), and START KM COUNTER records how many km you ride."
+            echo "- Reaching the target shows a popup with the exact seconds taken and saves it to RUN HISTORY; a heads-up notification appears when the app is in the background."
             echo "- Presets 0-40, 0-50, 0-60, 0-100 (bike) / 0-60, 0-100, 0-120, 0-160 (car) plus any custom target 10-300 km/h."
             echo "- Car and bike ride tracking with vehicle-tagged routes, history and statistics."
             echo "- View ridden routes on the built-in map, open them in Google Maps, or export GPX/KML."
@@ -62,9 +63,10 @@ jobs:
             echo ""
             echo "Built from commit $GITHUB_SHA."
           } > release-notes.md
-          gh release create "$tag" dist/2Stroke-3.0.3-release.apk --target "$GITHUB_SHA" \
-            --title "2Stroke 3.0.3 (build ${{ github.run_number }})" \
+          gh release create "$tag" dist/2Stroke-3.0.4-release.apk --target "$GITHUB_SHA" \
+            --title "2Stroke 3.0.4 (build ${{ github.run_number }})" \
             --notes-file release-notes.md
+
 
 
 

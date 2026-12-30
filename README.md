@@ -7,7 +7,7 @@ so your existing rides and run history are preserved.
 > **Install over your old app. Do not uninstall first**, or your saved ride history is deleted.
 
 ## Download the APK
-Open **Releases** and install `2Stroke-3.0.3-release.apk` (or take the APK artifact from the
+Open **Releases** and install `2Stroke-3.0.4-release.apk` (or take the APK artifact from the
 **Actions** tab). Allow installing from this source when Android asks.
 
 ## Automatic speed test (no manual start/stop of timing)
@@ -25,8 +25,12 @@ bar). Your choice is remembered.
 3. Sit still or roll off normally. The app watches GPS speed (and the phone's motion sensor)
    and starts counting **only at the moment the vehicle actually begins to move**.
    If you are already rolling when you press START, timing starts from your press, never before.
-4. When you reach the target, the time is shown and saved automatically. Come to a stop,
-   launch again, and the next run is timed automatically — no extra button presses.
+4. The moment you reach the target, a **result popup shows exactly how many seconds it took**
+   (for example `4.85 s` for `0–40 km/h`), plus max speed and peak acceleration. The result is
+   **saved automatically** and can be reviewed anytime in **RUN HISTORY** (best time per target
+   and the last 40 runs). If the app is in the background, a heads-up notification shows the
+   same time. Come to a stop, launch again, and the next run is timed automatically — no extra
+   button presses.
 5. The test keeps running with the screen locked or while you use other tabs. Press
    **STOP SPEED TEST** (or the Stop action in the notification) to finish.
 
@@ -71,5 +75,6 @@ securely, and never look at the screen while riding.
 The Gradle project lives in the repository root; `rx100.keystore` signs the release build.
 Run `./gradlew testDebugUnitTest assembleRelease` with JDK 17 and Android SDK 35 installed.
 The GitHub Actions workflow runs the tests, builds both APKs, and publishes a Release on push.
+
 
 

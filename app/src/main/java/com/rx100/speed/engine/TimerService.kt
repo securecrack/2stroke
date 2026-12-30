@@ -157,8 +157,10 @@ class TimerService : Service() {
             resultSeq++
             lastResult = result
             val history = HistoryStore(this)
-            history.add(Run(System.currentTimeMillis(), result, history.vehicle))
+            val vehicle = history.vehicle
+            history.add(Run(System.currentTimeMillis(), result, vehicle))
             notifyNow()
+            if (!MainActivity.timerVisible) showResultAlert(result, vehicle.label)
         }
         publish()
     }
@@ -216,6 +218,29 @@ class TimerService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
     }
 
+    /** Heads-up popup when a target is reached while another tab or app is in front. */
+    private fun showResultAlert(result: RunEngine.Result, vehicle: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(RESULT_CHANNEL, "Speed test results", NotificationManager.IMPORTANCE_HIGH)
+        )
+        val open = PendingIntent.getActivity(
+            this, 2, Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(EXTRA_OPEN_TIMER, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = Notification.Builder(this, RESULT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("0–${result.targetKmh} km/h in %.2f s".format(Locale.US, result.seconds))
+            .setContentText("$vehicle · saved to run history · tap for details")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .build()
+        manager.notify(RESULT_NOTIFICATION_ID, n)
+    }
+
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java)
@@ -255,7 +280,9 @@ class TimerService : Service() {
     companion object {
         private const val TAG = "RX100Timer"
         private const val CHANNEL = "speed_test"
+        private const val RESULT_CHANNEL = "speed_test_result"
         private const val NOTIFICATION_ID = 101
+        private const val RESULT_NOTIFICATION_ID = 102
 
         const val ACTION_ARM = "com.rx100.speed.TIMER_ARM"
         const val ACTION_DISARM = "com.rx100.speed.TIMER_DISARM"

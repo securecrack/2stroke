@@ -159,10 +159,11 @@ class TimerScreen(host: MainActivity) : Screen(host) {
 
     override fun onShow() {
         updateTracking()
-        lastResultSeq = TimerService.live?.resultSeq ?: 0
         host.background {
             lastSavedKm = host.db.completed().maxByOrNull { it.startMs }?.distanceM ?: 0.0
         }
+        // If a target was reached while another tab was open, show its result now.
+        consumeResult()
         render()
     }
 
@@ -177,12 +178,17 @@ class TimerScreen(host: MainActivity) : Screen(host) {
     override fun onTick() {
         updateTracking()
         TimerService.error?.let { TimerService.error = null; host.message(it) }
-        val snap = TimerService.live
-        if (snap != null && snap.resultSeq > lastResultSeq) {
+        consumeResult()
+        render()
+    }
+
+    /** Show the result popup once for each newly reached target, even if another tab was open. */
+    private fun consumeResult() {
+        val snap = TimerService.live ?: return
+        if (snap.resultSeq > lastResultSeq) {
             lastResultSeq = snap.resultSeq
             snap.lastResult?.let { showResult(it) }
         }
-        render()
     }
 
     override fun onBack(): Boolean {
@@ -382,15 +388,21 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         resultView.removeAllViews()
         fun line(text: String, size: Float, color: Int) =
             resultView.addView(ui.label(text, size, color), LinearLayout.LayoutParams(-1, -2))
-        line("TEST COMPLETE", 14f, Palette.orangeDark)
+        line("TARGET REACHED", 14f, Palette.orangeDark)
         line("0–${r.targetKmh} KM/H  ·  ${history.vehicle.label}", 22f, Palette.ink)
-        line("%.2f".format(Locale.US, r.seconds), 88f, Palette.orange)
-        line("SECONDS (GPS estimate)", 15f, Palette.muted)
+        line("TOOK", 13f, Palette.muted)
+        line("%.2f s".format(Locale.US, r.seconds), 72f, Palette.orange)
+        line("SECONDS TO REACH ${r.targetKmh} KM/H (GPS estimate)", 13f, Palette.muted)
         line("Max speed  %.1f km/h   ·   Peak acceleration  %.1f m/s²"
             .format(Locale.US, r.maxKmh, r.peakAccel), 15f, Palette.ink)
         if (best != null) line("Best for 0–${r.targetKmh}:  %.2f s".format(Locale.US, best), 15f, Palette.green)
-        line("SAVED · RE-ARMING AUTOMATICALLY", 13f, Palette.green)
-        line("Tap to close. Just stop and launch again for another run.", 13f, Palette.muted)
+        line("SAVED TO RUN HISTORY · RE-ARMING AUTOMATICALLY", 13f, Palette.green)
+        resultView.addView(ui.button("VIEW SAVED RUNS", Palette.surface, Palette.ink, 13f) {
+            resultView.visibility = View.GONE
+            showHistory()
+        }.apply { setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10)) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+        line("Tap outside to close. Stop and launch again for another run.", 12f, Palette.muted)
         resultView.visibility = View.VISIBLE
     }
 
