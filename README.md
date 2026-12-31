@@ -7,7 +7,7 @@ so your existing rides and run history are preserved.
 > **Install over your old app. Do not uninstall first**, or your saved ride history is deleted.
 
 ## Download the APK
-Open **Releases** and install `2Stroke-3.0.8-release.apk` (or take the APK artifact from the
+Open **Releases** and install `2Stroke-3.0.9-release.apk` (or take the APK artifact from the
 **Actions** tab). Allow installing from this source when Android asks.
 
 ## Automatic speed test (no manual start/stop of timing)
@@ -77,6 +77,7 @@ securely, and never look at the screen while riding.
 The Gradle project lives in the repository root; `rx100.keystore` signs the release build.
 Run `./gradlew testDebugUnitTest assembleRelease` with JDK 17 and Android SDK 35 installed.
 The GitHub Actions workflow runs the tests, builds both APKs, and publishes a Release on push.
+
 
 
 

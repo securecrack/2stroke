@@ -39,9 +39,9 @@ class RideScreen(host: MainActivity) : Screen(host) {
         Vehicle.BIKE to ui.chip("BIKE", true, R.drawable.ic_bike) { host.setVehicle(Vehicle.BIKE) },
         Vehicle.CAR to ui.chip("CAR", false, R.drawable.ic_car) { host.setVehicle(Vehicle.CAR) }
     )
-    private val start = ui.button("â–¶  START RIDE", Palette.orange, Color.WHITE, 20f) { host.startRide() }
+    private val start = ui.button("▶  START RIDE", Palette.orange, Color.WHITE, 20f) { host.startRide() }
     private val pause = ui.button("") { togglePause() }
-    private val stop = ui.button("â–   STOP RIDE", Palette.red, Color.WHITE) { confirmStop() }
+    private val stop = ui.button("■  STOP RIDE", Palette.red, Color.WHITE) { confirmStop() }
     private val controls = ui.rowFixed(pause, stop, height = ui.dp(60))
     private val fix = ui.button("", Palette.orange, Color.WHITE) { host.openFix() }
     private val mapShortcut = ui.button("VIEW RIDES ON MAP", Palette.blueSoft, Palette.blue, 14f, R.drawable.ic_nav_map) {
@@ -209,17 +209,17 @@ class RideScreen(host: MainActivity) : Screen(host) {
                 null -> "READY TO RIDE"
                 Mode.MANUAL_PAUSED -> "PAUSED"
                 Mode.AUTO_PAUSED -> "AUTO-PAUSED"
-                else -> if (live.moving) "â— RECORDING" else "STOPPED"
+                else -> if (live.moving) "● RECORDING" else "STOPPED"
             }
         )
 
         val (pillText, pillBg, pillFg) = when {
             live == null -> Triple("READY WHEN YOU ARE", Palette.blueSoft, Palette.blue)
-            live.mode == Mode.MANUAL_PAUSED -> Triple("PAUSED Â· PRESS RESUME", Palette.orangeSoft, Palette.orangeDark)
-            live.mode == Mode.AUTO_PAUSED -> Triple("AUTO-PAUSED Â· RESUMES ON MOVEMENT", Palette.orangeSoft, Palette.orangeDark)
-            accuracy == null -> Triple("RECORDING Â· WAITING FOR GPS", Palette.orangeSoft, Palette.orangeDark)
-            live.moving -> Triple("â— RECORDING", Palette.greenSoft, Palette.green)
-            else -> Triple("â— RECORDING Â· STOPPED", Palette.blueSoft, Palette.blue)
+            live.mode == Mode.MANUAL_PAUSED -> Triple("PAUSED · PRESS RESUME", Palette.orangeSoft, Palette.orangeDark)
+            live.mode == Mode.AUTO_PAUSED -> Triple("AUTO-PAUSED · RESUMES ON MOVEMENT", Palette.orangeSoft, Palette.orangeDark)
+            accuracy == null -> Triple("RECORDING · WAITING FOR GPS", Palette.orangeSoft, Palette.orangeDark)
+            live.moving -> Triple("● RECORDING", Palette.greenSoft, Palette.green)
+            else -> Triple("● RECORDING · STOPPED", Palette.blueSoft, Palette.blue)
         }
         status.setTextIfChanged(pillText)
         if (pillBg != lastPillBg || pillFg != lastPillFg) {
@@ -234,21 +234,21 @@ class RideScreen(host: MainActivity) : Screen(host) {
         moving.value.setTextIfChanged(Fmt.duration(t?.movingMs ?: 0))
         paused.value.setTextIfChanged(Fmt.duration(t?.pausedMs ?: 0))
         average.value.setTextIfChanged(
-            if (t != null && t.movingMs > 0) Fmt.kmh(t.distanceM / (t.movingMs / 1000.0)) else "â€”"
+            if (t != null && t.movingMs > 0) Fmt.kmh(t.distanceM / (t.movingMs / 1000.0)) else "—"
         )
-        top.value.setTextIfChanged(if (t != null && t.topSpeed > 0) Fmt.kmh(t.topSpeed) else "â€”")
-        pause.setTextIfChanged(if (live?.mode == Mode.MANUAL_PAUSED) "â–¶  RESUME" else "âšâš  PAUSE")
+        top.value.setTextIfChanged(if (t != null && t.topSpeed > 0) Fmt.kmh(t.topSpeed) else "—")
+        pause.setTextIfChanged(if (live?.mode == Mode.MANUAL_PAUSED) "▶  RESUME" else "❚❚  PAUSE")
     }
 
     private fun showGps(permitted: Boolean, enabled: Boolean, accuracy: Double?) {
         val (text, color) = when {
             !permitted -> "PRECISE LOCATION NOT ALLOWED" to Palette.red
             !enabled -> "LOCATION IS OFF" to Palette.red
-            accuracy == null -> "SEARCHING FOR GPSâ€¦" to Palette.orangeDark
-            accuracy <= 6 -> "â–®â–®â–®â–®  GPS EXCELLENT  Â±%.0f m".format(accuracy) to Palette.green
-            accuracy <= 12 -> "â–®â–®â–®â–¯  GPS GOOD  Â±%.0f m".format(accuracy) to Palette.green
-            accuracy <= RideEngine.MAX_ACCURACY_M -> "â–®â–®â–¯â–¯  GPS FAIR  Â±%.0f m".format(accuracy) to Palette.orangeDark
-            else -> "â–®â–¯â–¯â–¯  GPS WEAK  Â±%.0f m: not counted".format(accuracy) to Palette.red
+            accuracy == null -> "SEARCHING FOR GPS…" to Palette.orangeDark
+            accuracy <= 6 -> "▮▮▮▮  GPS EXCELLENT  ±%.0f m".format(accuracy) to Palette.green
+            accuracy <= 12 -> "▮▮▮▯  GPS GOOD  ±%.0f m".format(accuracy) to Palette.green
+            accuracy <= RideEngine.MAX_ACCURACY_M -> "▮▮▯▯  GPS FAIR  ±%.0f m".format(accuracy) to Palette.orangeDark
+            else -> "▮▯▯▯  GPS WEAK  ±%.0f m: not counted".format(accuracy) to Palette.red
         }
         gps.setTextIfChanged(text)
         gps.setTextColor(color)
@@ -287,4 +287,3 @@ class RideScreen(host: MainActivity) : Screen(host) {
             .show()
     }
 }
-

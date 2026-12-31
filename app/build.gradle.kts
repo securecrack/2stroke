@@ -11,8 +11,8 @@ android {
         applicationId = "com.rx100.speed"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "3.0.8"
+        versionCode = 39
+        versionName = "3.0.9"
     }
 
     // Personal sideloading key, identical to V2.2 so updates install over the old app
@@ -47,6 +47,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     testImplementation("junit:junit:4.13.2")
 }
+
 
 
 

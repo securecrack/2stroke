@@ -39,12 +39,12 @@ class TimerScreen(host: MainActivity) : Screen(host) {
     private val timerText = ui.label("0.00 s", 44f, Palette.orangeDark)
     private val targetLabel = ui.label("", 13f, Palette.muted)
     private val maxTile = ui.Tile("MAX KM/H", "0")
-    private val accelTile = ui.Tile("ACCEL Â· M/SÂ²", "0.0")
-    private val peakTile = ui.Tile("PEAK Â· M/SÂ²", "0.0")
-    private val bestTile = ui.Tile("BEST Â· S", "â€”")
+    private val accelTile = ui.Tile("ACCEL · M/S²", "0.0")
+    private val peakTile = ui.Tile("PEAK · M/S²", "0.0")
+    private val bestTile = ui.Tile("BEST · S", "—")
     private val kmTile = ui.Tile("KM COVERED", "0.00")
-    private val startButton = ui.button("â–¶  START SPEED TEST", Palette.orange, Color.WHITE, 16f) { toggle() }
-    private val kmButton = ui.button("â–¶  START LONG RIDE Â· KM COUNTER", Palette.blue, Color.WHITE, 16f) { toggleKm() }
+    private val startButton = ui.button("▶  START SPEED TEST", Palette.orange, Color.WHITE, 16f) { toggle() }
+    private val kmButton = ui.button("▶  START LONG RIDE · KM COUNTER", Palette.blue, Color.WHITE, 16f) { toggleKm() }
     private val historyButton = ui.button("RUN HISTORY", Palette.surface, Palette.ink, 13f) { showHistory() }
     private val mapButton = ui.button("VIEW ON MAP", Palette.surface, Palette.ink, 13f) { host.showTab(4) }
     private val fixButton = ui.button("", Palette.orange, Color.WHITE) { host.openFix() }
@@ -83,7 +83,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         lastResultSeq = TimerService.live?.resultSeq ?: 0
 
         val page = ui.column()
-        ui.add(page, ui.title("SPEED TEST", "Retro analog meter Â· timing starts when you move"))
+        ui.add(page, ui.title("SPEED TEST", "Retro analog meter · timing starts when you move"))
 
         val gpsCard = ui.card()
         ui.add(gpsCard, gpsText)
@@ -93,9 +93,9 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         ui.add(page, ui.row(*vehicleChips.values.toTypedArray()))
         vehicleChips.forEach { (v, b) -> ui.select(b, v == history.vehicle) }
 
-        ui.add(page, ui.section("SPEED TESTS Â· TAP A TARGET"))
+        ui.add(page, ui.section("SPEED TESTS · TAP A TARGET"))
         val chips = ui.rowFixed(*(defaults.map { kmh ->
-            ui.chip("0â€“$kmh", kmh == targetKmh && !customSelected) {
+            ui.chip("0–$kmh", kmh == targetKmh && !customSelected) {
                 selectTarget(kmh, false)
             }.also { presetButtons[kmh] = it }
         } + customChip).toTypedArray(), height = ui.dp(46))
@@ -126,11 +126,11 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         ui.add(page, ui.card().apply {
             addView(ui.label("HOW IT WORKS", 12f, Palette.orangeDark, gravity = Gravity.START))
             addView(ui.label(
-                "1. START SPEED TEST only arms the sensors â€” the clock does NOT start when you\n" +
+                "1. START SPEED TEST only arms the sensors — the clock does NOT start when you\n" +
                     "   press it. Timing begins only when the bike actually starts moving.\n" +
-                    "2. Choose a target (0â€“40/50/60/100 or CUSTOM); each finished run is saved and\n" +
+                    "2. Choose a target (0–40/50/60/100 or CUSTOM); each finished run is saved and\n" +
                     "   the next run re-arms itself automatically.\n" +
-                    "3. START LONG RIDE Â· KM COUNTER is separate: it records how many km you ride,\n" +
+                    "3. START LONG RIDE · KM COUNTER is separate: it records how many km you ride,\n" +
                     "   saves the ride to your history and shows it on the MAP tab.\n" +
                     "4. Both work with the screen locked. Press the matching STOP button to finish.",
                 13f, Palette.muted, bold = false, gravity = Gravity.START
@@ -274,21 +274,21 @@ class TimerScreen(host: MainActivity) : Screen(host) {
 
     private fun styleTargets() {
         presetButtons.forEach { (kmh, button) -> ui.select(button, !customSelected && kmh == targetKmh) }
-        customChip.setTextIfChanged(if (customSelected) "0â€“$targetKmh" else "CUSTOM")
+        customChip.setTextIfChanged(if (customSelected) "0–$targetKmh" else "CUSTOM")
         ui.select(customChip, customSelected)
     }
 
     private fun askCustomTarget() {
         val input = EditText(host).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
-            hint = "10 â€“ ${RunEngine.MAX_TARGET_KMH}"
+            hint = "10 – ${RunEngine.MAX_TARGET_KMH}"
             setText(history.customTarget.toString())
             setSelection(text.length)
         }
         val pad = ui.dp(20)
         AlertDialog.Builder(host)
             .setTitle("Set your own target speed")
-            .setMessage("Enter target speed in km/h (10â€“${RunEngine.MAX_TARGET_KMH})")
+            .setMessage("Enter target speed in km/h (10–${RunEngine.MAX_TARGET_KMH})")
             .setView(input.apply { setPadding(pad, ui.dp(8), pad, ui.dp(8)) })
             .setPositiveButton("Set") { _, _ ->
                 val value = input.text.toString().toIntOrNull()
@@ -313,23 +313,23 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         fixButton.visibility = if (permitted && enabled) View.GONE else View.VISIBLE
         fixButton.setTextIfChanged(if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION")
         gpsText.setTextIfChanged(when {
-            !permitted -> "â— PRECISE LOCATION NOT ALLOWED"
-            !enabled -> "â— LOCATION IS OFF"
-            snap != null && !snap.goodSignal -> "â— WAITING FOR ACCURATE GPSâ€¦"
-            accuracy == null -> "â— SEARCHING FOR GPSâ€¦"
-            accuracy <= 8 -> "â— GPS EXCELLENT  Â±%.0f m".format(Locale.US, accuracy)
-            accuracy <= 15 -> "â— GPS GOOD  Â±%.0f m".format(Locale.US, accuracy)
-            else -> "â— GPS WEAK  Â±%.0f m: not counted".format(Locale.US, accuracy)
+            !permitted -> "● PRECISE LOCATION NOT ALLOWED"
+            !enabled -> "● LOCATION IS OFF"
+            snap != null && !snap.goodSignal -> "● WAITING FOR ACCURATE GPS…"
+            accuracy == null -> "● SEARCHING FOR GPS…"
+            accuracy <= 8 -> "● GPS EXCELLENT  ±%.0f m".format(Locale.US, accuracy)
+            accuracy <= 15 -> "● GPS GOOD  ±%.0f m".format(Locale.US, accuracy)
+            else -> "● GPS WEAK  ±%.0f m: not counted".format(Locale.US, accuracy)
         })
         gpsText.setTextColor(if (permitted && enabled && (snap == null || snap.goodSignal)) Palette.green else Palette.orangeDark)
 
         val (pillText, pillBg, pillFg) = when {
             !permitted || !enabled -> Triple("GPS REQUIRED", Palette.redSoft, Palette.red)
-            phase == RunEngine.Phase.RUNNING -> Triple("â— TIMING LAUNCH", Palette.greenSoft, Palette.green)
-            phase == RunEngine.Phase.ARMED -> Triple("â— ARMED Â· WAIT FOR MOVEMENT", Palette.greenSoft, Palette.green)
-            phase == RunEngine.Phase.WAIT_STILL -> Triple("RE-ARMING Â· COME TO A STOP", Palette.blueSoft, Palette.blue)
+            phase == RunEngine.Phase.RUNNING -> Triple("● TIMING LAUNCH", Palette.greenSoft, Palette.green)
+            phase == RunEngine.Phase.ARMED -> Triple("● ARMED · WAIT FOR MOVEMENT", Palette.greenSoft, Palette.green)
+            phase == RunEngine.Phase.WAIT_STILL -> Triple("RE-ARMING · COME TO A STOP", Palette.blueSoft, Palette.blue)
             snap?.message != null -> Triple("RE-ARMING", Palette.orangeSoft, Palette.orangeDark)
-            else -> Triple("READY Â· ARM SPEED TEST", Palette.blueSoft, Palette.blue)
+            else -> Triple("READY · ARM SPEED TEST", Palette.blueSoft, Palette.blue)
         }
         statusPill.setTextIfChanged(pillText)
         if (pillBg != lastPillBg || pillFg != lastPillFg) {
@@ -345,7 +345,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         gauge.setSpeed(
             shownSpeed, target, history.vehicle.maxGaugeKmh, "km/h",
             when {
-                phase == RunEngine.Phase.RUNNING -> "TARGET 0â€“$target"
+                phase == RunEngine.Phase.RUNNING -> "TARGET 0–$target"
                 phase == RunEngine.Phase.ARMED -> "WAITING FOR LAUNCH"
                 phase == RunEngine.Phase.WAIT_STILL -> "STOP TO RE-ARM"
                 else -> "AUTO START ENABLED"
@@ -353,23 +353,23 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         )
 
         timerText.setTextIfChanged("%.2f s".format(Locale.US, snap?.elapsedSeconds ?: 0.0))
-        targetLabel.setTextIfChanged("0â€“$target KM/H  Â·  ${history.vehicle.label}")
+        targetLabel.setTextIfChanged("0–$target KM/H  ·  ${history.vehicle.label}")
         maxTile.value.setTextIfChanged("%.0f".format(Locale.US, snap?.maxKmh ?: 0.0))
         accelTile.value.setTextIfChanged("%.1f".format(Locale.US, snap?.accel ?: 0.0))
         peakTile.value.setTextIfChanged("%.1f".format(Locale.US, snap?.peakAccel ?: 0.0))
         val best = history.bestByTarget()[target]?.result?.seconds
-        bestTile.value.setTextIfChanged(best?.let { "%.2f".format(Locale.US, it) } ?: "â€”")
+        bestTile.value.setTextIfChanged(best?.let { "%.2f".format(Locale.US, it) } ?: "—")
 
         val active = snap != null
         val kmLive = TrackingService.live
         kmTile.value.setTextIfChanged(Fmt.km(kmLive?.totals?.distanceM ?: lastSavedKm, 2))
-        startButton.setTextIfChanged(if (active) "â–   STOP SPEED TEST" else "â–¶  START SPEED TEST (0â€“$target)")
+        startButton.setTextIfChanged(if (active) "■  STOP SPEED TEST" else "▶  START SPEED TEST (0–$target)")
         val startBg = if (active) Palette.red else Palette.orange
         if (startBg != lastStartBg) {
             lastStartBg = startBg
             startButton.background = ui.box(startBg, 16)
         }
-        kmButton.setTextIfChanged(if (kmLive != null) "â–   STOP LONG RIDE Â· KM COUNTER" else "â–¶  START LONG RIDE Â· KM COUNTER")
+        kmButton.setTextIfChanged(if (kmLive != null) "■  STOP LONG RIDE · KM COUNTER" else "▶  START LONG RIDE · KM COUNTER")
         val kmBg = if (kmLive != null) Palette.red else Palette.blue
         if (kmBg != lastKmBg) {
             lastKmBg = kmBg
@@ -390,14 +390,14 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         fun line(text: String, size: Float, color: Int) =
             resultView.addView(ui.label(text, size, color), LinearLayout.LayoutParams(-1, -2))
         line("TARGET REACHED", 14f, Palette.orangeDark)
-        line("0â€“${r.targetKmh} KM/H  Â·  ${history.vehicle.label}", 22f, Palette.ink)
+        line("0–${r.targetKmh} KM/H  ·  ${history.vehicle.label}", 22f, Palette.ink)
         line("TOOK", 13f, Palette.muted)
         line("%.2f s".format(Locale.US, r.seconds), 72f, Palette.orange)
         line("SECONDS TO REACH ${r.targetKmh} KM/H (GPS estimate)", 13f, Palette.muted)
-        line("Max speed  %.1f km/h   Â·   Peak acceleration  %.1f m/sÂ²"
+        line("Max speed  %.1f km/h   ·   Peak acceleration  %.1f m/s²"
             .format(Locale.US, r.maxKmh, r.peakAccel), 15f, Palette.ink)
-        if (best != null) line("Best for 0â€“${r.targetKmh}:  %.2f s".format(Locale.US, best), 15f, Palette.green)
-        line("SAVED TO RUN HISTORY Â· RE-ARMING AUTOMATICALLY", 13f, Palette.green)
+        if (best != null) line("Best for 0–${r.targetKmh}:  %.2f s".format(Locale.US, best), 15f, Palette.green)
+        line("SAVED TO RUN HISTORY · RE-ARMING AUTOMATICALLY", 13f, Palette.green)
         resultView.addView(ui.button("VIEW SAVED RUNS", Palette.surface, Palette.ink, 13f) {
             resultView.visibility = View.GONE
             showHistory()
@@ -411,11 +411,11 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val format = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val runs = history.all()
         val best = history.bestByTarget().entries.joinToString("\n") { (target, run) ->
-            "Best 0â€“$target (${run.vehicle.label}):  %.2f s".format(Locale.US, run.result.seconds)
+            "Best 0–$target (${run.vehicle.label}):  %.2f s".format(Locale.US, run.result.seconds)
         }
         val text = if (runs.isEmpty()) "No runs saved yet." else best + "\n\n" + runs.take(40).joinToString("\n\n") {
             val r = it.result
-            "${format.format(Date(it.dateMs))}  Â·  ${it.vehicle.label}\n0â€“${r.targetKmh} km/h:  %.2f s\nMax %.1f km/h  Â·  Peak %.1f m/sÂ²"
+            "${format.format(Date(it.dateMs))}  ·  ${it.vehicle.label}\n0–${r.targetKmh} km/h:  %.2f s\nMax %.1f km/h  ·  Peak %.1f m/s²"
                 .format(Locale.US, r.seconds, r.maxKmh, r.peakAccel)
         }
         AlertDialog.Builder(host)
@@ -432,4 +432,3 @@ class TimerScreen(host: MainActivity) : Screen(host) {
             .show()
     }
 }
-
