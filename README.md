@@ -7,12 +7,12 @@ so your existing rides and run history are preserved.
 > **Install over your old app. Do not uninstall first**, or your saved ride history is deleted.
 
 ## Download the APK
-Open **Releases** and install `2Stroke-3.0.7-release.apk` (or take the APK artifact from the
+Open **Releases** and install `2Stroke-3.0.8-release.apk` (or take the APK artifact from the
 **Actions** tab). Allow installing from this source when Android asks.
 
 ## Automatic speed test (no manual start/stop of timing)
-The SPEED TEST and RIDE tabs feature a **retro RX100-style analog speedometer** (chrome bezel, black
-dial, large cream numerals, red sweep needle and target marker). Use the **ANALOG / DIGITAL** button
+The SPEED TEST and RIDE tabs feature a **Yamaha RX100-style analog speedometer** (0–120 km/h scale, chrome bezel, black
+dial, cream numerals at 20 km/h steps, `YAMAHA` / `km/h` dial text, red sweep needle and target marker). Use the **ANALOG / DIGITAL** button
 in the top bar to switch to the clean **digital meter** (large digits, KM/H and a target progress
 bar). Your choice is remembered.
 
@@ -77,6 +77,7 @@ securely, and never look at the screen while riding.
 The Gradle project lives in the repository root; `rx100.keystore` signs the release build.
 Run `./gradlew testDebugUnitTest assembleRelease` with JDK 17 and Android SDK 35 installed.
 The GitHub Actions workflow runs the tests, builds both APKs, and publishes a Release on push.
+
 
 
 

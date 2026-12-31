@@ -11,7 +11,7 @@ enum class Vehicle(val label: String) {
     BIKE("BIKE"), CAR("CAR");
 
     val presets get() = if (this == BIKE) listOf(40, 50, 60, 100) else listOf(60, 100, 120, 160)
-    val maxGaugeKmh get() = if (this == BIKE) 180 else 240
+    val maxGaugeKmh get() = if (this == BIKE) 120 else 240
 }
 
 data class Run(val dateMs: Long, val result: RunEngine.Result, val vehicle: Vehicle = Vehicle.BIKE)
@@ -79,3 +79,4 @@ class HistoryStore(context: Context) {
     private fun read(): JSONArray =
         runCatching { JSONArray(prefs.getString("runs", "[]")) }.getOrDefault(JSONArray())
 }
+

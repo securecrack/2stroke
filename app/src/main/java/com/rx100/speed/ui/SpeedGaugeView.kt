@@ -17,8 +17,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Clean retro RX100-style analog speedometer: chrome bezel, black dial, a few large cream
- * numerals, a red sweep needle and a small red target notch. No extra text inside the dial.
+ * Yamaha RX100-style analog speedometer: 0-120 km/h black dial, cream numerals,
+ * red needle, chrome bezel, and a small red target marker.
  */
 class SpeedGaugeView @JvmOverloads constructor(
     context: Context,
@@ -28,13 +28,13 @@ class SpeedGaugeView @JvmOverloads constructor(
     private val bezel = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val face = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
     }
-    private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -48,21 +48,21 @@ class SpeedGaugeView @JvmOverloads constructor(
 
     private var speedKmh = 0.0
     private var targetKmh: Int? = null
-    private var maxScale = 180
-    private var captionText = "KM/H"
+    private var maxScale = 120
+    private var captionText = "km/h"
 
-    private val dialDark = Color.rgb(18, 22, 23)
-    private val dialMid = Color.rgb(36, 42, 43)
-    private val cream = Color.rgb(248, 240, 220)
-    private val needleRed = Color.rgb(232, 52, 34)
-    private val chromeLight = Color.rgb(240, 242, 244)
-    private val chromeDark = Color.rgb(104, 112, 118)
+    private val dialDark = Color.rgb(14, 16, 16)
+    private val dialMid = Color.rgb(34, 38, 38)
+    private val cream = Color.rgb(246, 238, 214)
+    private val needleRed = Color.rgb(220, 44, 32)
+    private val chromeLight = Color.rgb(236, 238, 240)
+    private val chromeDark = Color.rgb(96, 104, 110)
 
     fun setSpeed(
         kmh: Double,
         target: Int? = null,
-        max: Int = 180,
-        captionText: String = "KM/H",
+        max: Int = 120,
+        captionText: String = "km/h",
         sub: String = ""
     ) {
         speedKmh = kmh.coerceIn(0.0, max.toDouble())
@@ -89,33 +89,35 @@ class SpeedGaugeView @JvmOverloads constructor(
         // Chrome bezel.
         bezel.shader = LinearGradient(cx, cy - outerR, cx, cy + outerR, chromeLight, chromeDark, Shader.TileMode.CLAMP)
         c.drawCircle(cx, cy, outerR, bezel)
-        rim.color = Color.rgb(72, 78, 82)
+        rim.color = Color.rgb(70, 76, 80)
         rim.strokeWidth = size * 0.012f
         c.drawCircle(cx, cy, outerR - size * 0.018f, rim)
-        rim.color = Color.rgb(180, 186, 190)
+        rim.color = Color.rgb(185, 190, 194)
         rim.strokeWidth = size * 0.004f
         c.drawCircle(cx, cy, outerR - size * 0.034f, rim)
 
         // Dial face.
-        val faceR = outerR - size * 0.045f
+        val faceR = outerR - size * 0.046f
         face.shader = RadialGradient(
-            cx, cy - faceR * 0.25f, faceR * 1.2f,
-            intArrayOf(dialMid, dialDark, Color.rgb(8, 10, 11)),
-            floatArrayOf(0f, 0.7f, 1f),
+            cx, cy - faceR * 0.22f, faceR * 1.15f,
+            intArrayOf(dialMid, dialDark, Color.rgb(6, 8, 8)),
+            floatArrayOf(0f, 0.72f, 1f),
             Shader.TileMode.CLAMP
         )
         c.drawCircle(cx, cy, faceR, face)
 
-        val arcR = faceR * 0.78f
-
+        val arcR = faceR * 0.80f
         drawTarget(c, cx, cy, arcR, size)
         drawScale(c, cx, cy, arcR, size)
 
-        // Single small unit label at the bottom of the dial.
-        unitPaint.color = cream
-        unitPaint.textSize = size * 0.062f
-        unitPaint.letterSpacing = 0.14f
-        c.drawText(captionText, cx, cy + faceR * 0.60f, unitPaint)
+        // RX100-style labels.
+        labelPaint.color = cream
+        labelPaint.textSize = size * 0.058f
+        labelPaint.letterSpacing = 0.18f
+        c.drawText("YAMAHA", cx, cy - faceR * 0.28f, labelPaint)
+        labelPaint.textSize = size * 0.048f
+        labelPaint.letterSpacing = 0.10f
+        c.drawText(captionText, cx, cy + faceR * 0.56f, labelPaint)
 
         // Needle.
         val angle = Math.toRadians((START + SWEEP * (speedKmh / maxScale).coerceIn(0.0, 1.0)).toDouble())
@@ -123,43 +125,45 @@ class SpeedGaugeView @JvmOverloads constructor(
 
         // Centre hub.
         hubPaint.shader = RadialGradient(
-            cx - size * 0.01f, cy - size * 0.01f, size * 0.065f,
-            Color.rgb(220, 224, 226), Color.rgb(70, 76, 80), Shader.TileMode.CLAMP
+            cx - size * 0.01f, cy - size * 0.01f, size * 0.06f,
+            Color.rgb(210, 214, 216), Color.rgb(60, 66, 70), Shader.TileMode.CLAMP
         )
-        c.drawCircle(cx, cy, size * 0.052f, hubPaint)
-        hubRing.color = Color.rgb(42, 46, 48)
-        hubRing.strokeWidth = size * 0.007f
-        c.drawCircle(cx, cy, size * 0.052f, hubRing)
+        c.drawCircle(cx, cy, size * 0.050f, hubPaint)
+        hubRing.color = Color.rgb(36, 40, 42)
+        hubRing.strokeWidth = size * 0.006f
+        c.drawCircle(cx, cy, size * 0.050f, hubRing)
         hubPaint.shader = null
-        hubPaint.color = Color.rgb(160, 164, 166)
-        c.drawCircle(cx, cy, size * 0.016f, hubPaint)
+        hubPaint.color = Color.rgb(150, 154, 156)
+        c.drawCircle(cx, cy, size * 0.014f, hubPaint)
     }
 
-    /** Seven evenly spaced, large numerals so every number is immediately legible. */
-    private val majorStep: Int get() = if (maxScale <= 180) 30 else 40
-    private val minorStep: Int get() = majorStep / 3
+    private val majorStep: Int get() = if (maxScale <= 140) 20 else 40
+    private val minorStep: Int get() = if (maxScale <= 140) 10 else 20
 
     private fun drawScale(c: Canvas, cx: Float, cy: Float, r: Float, size: Float) {
+        // Minor ticks (10 km/h for RX100-style 0-120).
         for (v in 0..maxScale step minorStep) {
             val major = v % majorStep == 0
             val angle = Math.toRadians((START + SWEEP * v / maxScale.toFloat()).toDouble())
             val outer = r * 0.98f
-            val inner = if (major) r * 0.82f else r * 0.90f
-            tickPaint.color = if (major) cream else Color.rgb(150, 145, 132)
-            tickPaint.strokeWidth = if (major) size * 0.013f else size * 0.006f
+            val inner = if (major) r * 0.80f else r * 0.90f
+            tickPaint.color = cream
+            tickPaint.strokeWidth = if (major) size * 0.012f else size * 0.006f
             c.drawLine(
                 (cx + inner * cos(angle)).toFloat(), (cy + inner * sin(angle)).toFloat(),
                 (cx + outer * cos(angle)).toFloat(), (cy + outer * sin(angle)).toFloat(),
                 tickPaint
             )
-            if (major) {
-                numberPaint.color = cream
-                numberPaint.textSize = size * 0.105f
-                val nr = r * 0.63f
-                val x = (cx + nr * cos(angle)).toFloat()
-                val y = (cy + nr * sin(angle)).toFloat() - (numberPaint.descent() + numberPaint.ascent()) / 2
-                c.drawText(v.toString(), x, y, numberPaint)
-            }
+        }
+        // Numerals only on majors: 0,20,40,60,80,100,120.
+        for (v in 0..maxScale step majorStep) {
+            val angle = Math.toRadians((START + SWEEP * v / maxScale.toFloat()).toDouble())
+            numberPaint.color = cream
+            numberPaint.textSize = size * 0.11f
+            val nr = r * 0.62f
+            val x = (cx + nr * cos(angle)).toFloat()
+            val y = (cy + nr * sin(angle)).toFloat() - (numberPaint.descent() + numberPaint.ascent()) / 2
+            c.drawText(v.toString(), x, y, numberPaint)
         }
     }
 
@@ -171,9 +175,9 @@ class SpeedGaugeView @JvmOverloads constructor(
         val ty = sin(angle).toFloat()
         val px = -ty
         val py = tx
-        val tipR = r * 1.02f
-        val baseR = r * 1.13f
-        val half = size * 0.020f
+        val tipR = r * 1.01f
+        val baseR = r * 1.12f
+        val half = size * 0.018f
         markerPath.reset()
         markerPath.moveTo(cx + tipR * tx, cy + tipR * ty)
         markerPath.lineTo(cx + baseR * tx + half * px, cy + baseR * ty + half * py)
@@ -184,8 +188,8 @@ class SpeedGaugeView @JvmOverloads constructor(
     }
 
     private fun drawNeedle(c: Canvas, cx: Float, cy: Float, r: Float, angle: Double, size: Float) {
-        val tipR = r * 0.92f
-        val halfW = size * 0.017f
+        val tipR = r * 0.90f
+        val halfW = size * 0.016f
         val nx = cos(angle).toFloat()
         val ny = sin(angle).toFloat()
         val px = -ny
@@ -199,15 +203,16 @@ class SpeedGaugeView @JvmOverloads constructor(
         c.drawPath(needlePath, needlePaint)
 
         needlePath.reset()
-        needlePath.moveTo(cx - r * 0.16f * nx, cy - r * 0.16f * ny)
-        needlePath.lineTo(cx + size * 0.026f * px, cy + size * 0.026f * py)
-        needlePath.lineTo(cx - size * 0.026f * px, cy - size * 0.026f * py)
+        needlePath.moveTo(cx - r * 0.18f * nx, cy - r * 0.18f * ny)
+        needlePath.lineTo(cx + size * 0.024f * px, cy + size * 0.024f * py)
+        needlePath.lineTo(cx - size * 0.024f * px, cy - size * 0.024f * py)
         needlePath.close()
-        needlePaint.color = Color.rgb(130, 34, 28)
+        needlePaint.color = Color.rgb(120, 30, 24)
         c.drawPath(needlePath, needlePaint)
     }
 
     private companion object {
+        // RX100-style sweep: starts lower-left and ends lower-right.
         const val START = 135f
         const val SWEEP = 270f
     }
