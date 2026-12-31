@@ -62,12 +62,12 @@ class MainActivity : Activity() {
         R.drawable.ic_nav_ride, R.drawable.ic_nav_timer, R.drawable.ic_nav_daily,
         R.drawable.ic_nav_stats, R.drawable.ic_nav_map
     )
-    private val tabNames = arrayOf("RIDE", "TIMER", "DAILY", "STATS", "MAP")
+    private val tabNames = arrayOf("RIDE", "SPEED TEST", "DAILY", "STATS", "MAP")
     private lateinit var content: FrameLayout
     private lateinit var overlayHost: FrameLayout
     private lateinit var meterToggle: TextView
     private var overlay: Overlay? = null
-    private var tab = 0
+    private var tab = 1
     private var resumed = false
     private var isNight = false
     private var askedPermission = false
@@ -100,7 +100,7 @@ class MainActivity : Activity() {
         ui = Ui(this)
         history = HistoryStore(this)
         db = RideDb.get(this)
-        tab = savedInstanceState?.getInt("tab") ?: 0
+        tab = savedInstanceState?.getInt("tab") ?: 1
         if (intent?.getBooleanExtra(TimerService.EXTRA_OPEN_TIMER, false) == true) tab = 1
         buildUi()
         showTab(tab)
@@ -142,11 +142,8 @@ class MainActivity : Activity() {
         when {
             overlay != null -> closeOverlay()
             screens[tab]?.onBack() == true -> {}
-            tab != 0 -> showTab(0)
-            else -> {
-                @Suppress("DEPRECATION")
-                super.onBackPressed()
-            }
+            tab != 1 -> showTab(1)
+            else -> moveTaskToBack(true)
         }
     }
 
@@ -266,27 +263,28 @@ class MainActivity : Activity() {
 
         content = FrameLayout(this)
         val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Palette.surface)
-            setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6))
+            setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(8))
         }
-        // Top divider.
-        nav.addView(View(this).apply { setBackgroundColor(Palette.line) }, LinearLayout.LayoutParams(-1, 1))
         tabNames.forEachIndexed { i, name ->
-            val button = ui.label(name, 10f, Palette.muted).apply {
+            val button = ui.label(name, 9f, Palette.muted).apply {
                 gravity = Gravity.CENTER
-                letterSpacing = 0.08f
+                letterSpacing = 0.02f
                 isClickable = true
                 isFocusable = true
+                minHeight = ui.dp(52)
                 compoundDrawablePadding = ui.dp(3)
                 setCompoundDrawablesWithIntrinsicBounds(0, tabIcons[i], 0, 0)
                 setOnClickListener { showTab(i) }
             }
             tabs.add(button)
-            nav.addView(button, LinearLayout.LayoutParams(0, ui.dp(58), 1f))
+            nav.addView(button, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val main = ui.column().apply {
             addView(top, LinearLayout.LayoutParams(-1, -2))
             addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(View(this@MainActivity).apply { setBackgroundColor(Palette.line) }, LinearLayout.LayoutParams(-1, 1))
             addView(nav, LinearLayout.LayoutParams(-1, -2))
         }
         overlayHost = FrameLayout(this).apply {
