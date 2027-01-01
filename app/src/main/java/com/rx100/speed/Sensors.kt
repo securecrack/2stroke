@@ -85,6 +85,51 @@ class LocationSource(
 }
 
 /**
+ * Reports how many satellites the GNSS receiver is using / can see. Used by the warm-up gate
+ * and the signal panel so the user sees real constellation status instead of a blank field.
+ */
+class GnssSource(
+    context: Context,
+    private val onStatus: (used: Int, visible: Int) -> Unit,
+    looper: Looper = Looper.getMainLooper()
+) {
+    private val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    private val handler = Handler(looper)
+    private var running = false
+
+    private val callback = object : android.location.GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: android.location.GnssStatus) {
+            if (!running) return
+            var used = 0
+            val visible = status.satelliteCount
+            for (i in 0 until visible) if (status.usedInFix(i)) used++
+            handler.post { if (running) onStatus(used, visible) }
+        }
+    }
+
+    /** Only call after ACCESS_FINE_LOCATION has been granted. */
+    @SuppressLint("MissingPermission")
+    fun start() {
+        if (running) return
+        running = true
+        val ok = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                manager.registerGnssStatusCallback(callback, handler)
+            } else {
+                manager.registerGnssStatusCallback(callback)
+            }
+        }.isSuccess
+        if (!ok) running = false
+    }
+
+    fun stop() {
+        if (!running) return
+        running = false
+        runCatching { manager.unregisterGnssStatusCallback(callback) }
+    }
+}
+
+/**
  * Reports low-pass filtered linear acceleration magnitude. Android's linear acceleration
  * sensor already uses the gyroscope (where fitted) to remove gravity. Filtering the vector
  * before taking its length cancels engine vibration.

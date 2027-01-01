@@ -17,6 +17,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import com.rx100.speed.GnssSource
 import com.rx100.speed.HistoryStore
 import com.rx100.speed.LocationSource
 import com.rx100.speed.MainActivity
@@ -37,13 +38,26 @@ data class TimerLive(
     val goodSignal: Boolean,
     val message: String?,
     val resultSeq: Int,
-    val lastResult: RunEngine.Result? = null
+    val lastResult: RunEngine.Result? = null,
+    val avgHz: Double = 0.0,
+    val accuracyM: Double? = null,
+    val speedAccuracy: Double? = null,
+    val satsUsed: Int? = null,
+    val satsVisible: Int? = null,
+    val warmupReady: Boolean = false,
+    val warmupReason: String = "",
+    val warmupProgress: Double = 0.0,
+    val liveSplits: Map<Int, Double> = emptyMap()
 )
 
 /**
  * Foreground service that keeps automatic launch detection and timing running with the screen
  * locked or while the app is in the background. Press START once; every launch is timed and saved
  * automatically until you press STOP.
+ *
+ * Accuracy: the engine is only armed after [WarmupGate] confirms a stable burst of accurate,
+ * high-rate GNSS fixes (with enough satellites when GNSS status is available). Until then the
+ * timer stays in [RunEngine.Phase.IDLE] and the UI shows "WARMING UP GPS".
  */
 class TimerService : Service() {
 
@@ -51,11 +65,17 @@ class TimerService : Service() {
     private lateinit var worker: Handler
     private var source: LocationSource? = null
     private var motion: MotionSource? = null
+    private var gnss: GnssSource? = null
     private var engine: RunEngine? = null
+    private var gate: WarmupGate? = null
+    private var armedByGate = false
     private var lastFixElapsed = 0L
+    private var lastFixTimeNs = 0L
     private var lastNotifyElapsed = 0L
     private var resultSeq = 0
     private var lastResult: RunEngine.Result? = null
+    private var lastAccuracy: Double? = null
+    private var lastSpeedAccuracy: Double? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -108,15 +128,28 @@ class TimerService : Service() {
         if (engine != null) return
         val e = RunEngine(target)
         engine = e
-        val alreadyMoving = lastSpeed >= RunEngine.STILL_SPEED
+        val g = WarmupGate()
+        gate = g
+        armedByGate = false
         lastSpeed = 0.0
         error = null
         resultSeq = 0
         lastResult = null
-        e.arm(SystemClock.elapsedRealtimeNanos(), alreadyMoving)
+        lastAccuracy = null
+        lastSpeedAccuracy = null
+        lastFixElapsed = 0L
+        lastFixTimeNs = 0L
         motion = MotionSource(this, { time, magnitude -> e.onMotion(time, magnitude) }, worker.looper)
             .also { it.start() }
         source = LocationSource(this, ::onLocation, worker.looper, 200L).also { it.start() }
+        gnss = GnssSource(this, { used, visible ->
+            worker.post {
+                val gg = gate ?: return@post
+                gg.onGnss(used, visible)
+                maybeArmFromGate(lastFixTimeNs)
+                publish()
+            }
+        }, worker.looper).also { it.start() }
         publish()
         notifyNow()
         worker.postDelayed(ticker, 200)
@@ -140,19 +173,38 @@ class TimerService : Service() {
         }
     }
 
+    /** Arms the engine once the GPS warm-up gate reports a stable, accurate fix stream. */
+    private fun maybeArmFromGate(nowNs: Long) {
+        val e = engine ?: return
+        val g = gate ?: return
+        if (armedByGate || !g.ready || e.phase != RunEngine.Phase.IDLE) return
+        val last = e.lastFix ?: return
+        if (nowNs - last.timeNs > RunEngine.MAX_GAP_NS) return
+        armedByGate = true
+        e.arm(last.timeNs, lastSpeed >= RunEngine.STILL_SPEED)
+    }
+
     private fun onLocation(location: Location) {
         val e = engine ?: return
         if (!location.hasSpeed() || !location.hasAccuracy()) return
         lastFixElapsed = SystemClock.elapsedRealtime()
-        val result = e.onFix(
-            RunEngine.Fix(
-                location.elapsedRealtimeNanos,
-                location.speed.toDouble(),
-                location.accuracy.toDouble(),
-                if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond.toDouble() else null
-            )
+        lastAccuracy = location.accuracy.toDouble()
+        lastSpeedAccuracy = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond.toDouble() else null
+        lastFixTimeNs = location.elapsedRealtimeNanos
+        val fix = RunEngine.Fix(
+            timeNs = location.elapsedRealtimeNanos,
+            speed = location.speed.toDouble(),
+            accuracyM = location.accuracy.toDouble(),
+            speedAccuracy = lastSpeedAccuracy,
+            lat = location.latitude,
+            lon = location.longitude,
+            altitudeM = if (location.hasAltitude()) location.altitude else null,
+            bearingDeg = if (location.hasBearing()) location.bearing.toDouble() else null
         )
+        gate?.onFix(fix)
+        val result = e.onFix(fix)
         lastSpeed = e.speed
+        maybeArmFromGate(fix.timeNs)
         if (result != null) {
             resultSeq++
             lastResult = result
@@ -167,9 +219,28 @@ class TimerService : Service() {
 
     private fun publish() {
         val e = engine ?: return
+        val g = gate
         live = TimerLive(
-            e.phase, e.speed * 3.6, e.targetKmh, e.elapsedSeconds(SystemClock.elapsedRealtimeNanos()),
-            e.maxSpeed * 3.6, e.accel, e.peakAccel, e.goodSignal, e.message, resultSeq, lastResult
+            phase = e.phase,
+            speedKmh = e.speed * 3.6,
+            targetKmh = e.targetKmh,
+            elapsedSeconds = e.elapsedSeconds(SystemClock.elapsedRealtimeNanos()),
+            maxKmh = e.maxSpeed * 3.6,
+            accel = e.accel,
+            peakAccel = e.peakAccel,
+            goodSignal = e.goodSignal,
+            message = e.message,
+            resultSeq = resultSeq,
+            lastResult = lastResult,
+            avgHz = g?.hz ?: 0.0,
+            accuracyM = lastAccuracy,
+            speedAccuracy = lastSpeedAccuracy,
+            satsUsed = g?.satsUsed,
+            satsVisible = g?.satsVisible,
+            warmupReady = g?.ready ?: false,
+            warmupReason = g?.reason ?: "",
+            warmupProgress = g?.progress ?: 0.0,
+            liveSplits = e.liveSplits
         )
     }
 
@@ -179,7 +250,11 @@ class TimerService : Service() {
         source = null
         motion?.stop()
         motion = null
+        gnss?.stop()
+        gnss = null
         engine = null
+        gate = null
+        armedByGate = false
         live = null
         lastSpeed = 0.0
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -191,7 +266,9 @@ class TimerService : Service() {
             worker.removeCallbacks(ticker)
             source?.stop()
             motion?.stop()
+            gnss?.stop()
             engine = null
+            gate = null
             live = null
         }
         thread.quitSafely()
@@ -233,7 +310,7 @@ class TimerService : Service() {
         val n = Notification.Builder(this, RESULT_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("0–${result.targetKmh} km/h in %.2f s".format(Locale.US, result.seconds))
-            .setContentText("$vehicle · saved to run history · tap for details")
+            .setContentText("$vehicle · ${result.quality.label} · saved to run history · tap for details")
             .setContentIntent(open)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_STATUS)
@@ -254,16 +331,19 @@ class TimerService : Service() {
         )
         val s = live
         val last = lastResult
+        val sats = s?.satsUsed?.let { u -> " | $u/${s.satsVisible ?: 0} sats" } ?: ""
         val title = when {
+            s != null && !s.warmupReady -> "2Stroke warming up GPS"
             s?.phase == RunEngine.Phase.RUNNING -> "Timing 0–${s.targetKmh} km/h"
-            last != null -> "Last run: %.2f s (0–${last.targetKmh})".format(Locale.US, last.seconds)
+            last != null -> "Last: 0–${last.targetKmh} km/h in %.2f s (${last.quality.label})".format(Locale.US, last.seconds)
             s?.phase == RunEngine.Phase.ARMED -> "Speed test armed · waiting for movement"
             s?.phase == RunEngine.Phase.WAIT_STILL -> "Speed test armed · stop to re-arm"
             else -> "Speed test ready"
         }
         val text = when {
-            s?.phase == RunEngine.Phase.RUNNING -> "%.2f s  ·  %.0f km/h".format(Locale.US, s.elapsedSeconds, s.speedKmh)
-            s != null -> "%.0f km/h  ·  target 0–${s.targetKmh}".format(Locale.US, s.speedKmh)
+            s != null && !s.warmupReady -> "${s.warmupReason} | %.1f Hz$sats".format(Locale.US, s.avgHz)
+            s?.phase == RunEngine.Phase.RUNNING -> "%.2f s  ·  %.0f km/h  ·  GPS %.1f Hz$sats".format(Locale.US, s.elapsedSeconds, s.speedKmh, s.avgHz)
+            s != null -> "%.0f km/h  ·  %.1f Hz$sats  ·  acc %.0fm".format(Locale.US, s.speedKmh, s.avgHz, s.accuracyM ?: 0.0)
             else -> "Tap to open"
         }
         return Notification.Builder(this, CHANNEL)

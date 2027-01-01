@@ -3,6 +3,7 @@ package com.rx100.speed.engine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RunEngineTest {
@@ -197,5 +198,157 @@ class RunEngineTest {
         e.onFix(RunEngine.Fix(ns(1.0), 0.0, 5.0))
         assertNull(e.onFix(RunEngine.Fix(ns(1.0), 9.0, 5.0)))
         assertEquals(0.0, e.speed, 0.0)
+    }
+
+    @Test fun weakAccuracyFixesAreIgnored() {
+        val e = RunEngine(40)
+        drive(e, 5.0) { 0.0 }
+        e.arm(ns(105.0))
+        // 13 m is worse than the 12 m gate: fixes are dropped, so no launch is detected.
+        val results = drive(e, 30.0, from = 5.0, accuracy = 13.0, speed = launch(7.4, 3.0))
+        assertEquals(0, results.size)
+        // After MAX_GAP_NS without a usable fix the engine reports the signal as lost and waits.
+        assertEquals(RunEngine.Phase.WAIT_STILL, e.phase)
+        assertTrue(e.message!!.contains("inaccurate"))
+    }
+
+    @Test fun looseSpeedAccuracyIsRejected() {
+        val e = RunEngine(40)
+        var i = 0
+        fun feed(t: Double, sa: Double?) {
+            e.onFix(RunEngine.Fix(ns(100 + t), launch(7.4, 3.0)(t), 5.0, sa))
+        }
+        while (i <= 50) { feed(i / 10.0, 1.5); i++ } // 0..5 s, no movement
+        e.arm(ns(105.0))
+        var result: RunEngine.Result? = null
+        for (j in 51..250) {
+            // 1.5 m/s speed accuracy is worse than the 1.0 m/s gate -> never accepted.
+            result = e.onFix(RunEngine.Fix(ns(100 + j / 10.0), launch(7.4, 3.0)(j / 10.0), 5.0, 1.5)) ?: result
+        }
+        assertNull(result)
+        assertEquals(RunEngine.Phase.ARMED, e.phase)
+    }
+
+    @Test fun goodSpeedAccuracyIsAccepted() {
+        val e = RunEngine(40)
+        var i = 0
+        while (i <= 50) {
+            e.onFix(RunEngine.Fix(ns(100 + i / 10.0), 0.0, 5.0, 0.3)); i++
+        }
+        e.arm(ns(105.0))
+        var result: RunEngine.Result? = null
+        for (j in 51..250) {
+            result = e.onFix(RunEngine.Fix(ns(100 + j / 10.0), launch(7.4, 3.0)(j / 10.0), 5.0, 0.3)) ?: result
+        }
+        assertNotNull(result)
+        assertEquals(40 / 3.6 / 3.0, result!!.seconds, 0.06)
+    }
+
+    @Test fun splitsAreInterpolatedBetweenFixes() {
+        val e = RunEngine(100)
+        drive(e, 5.0, hz = 5) { 0.0 }
+        e.arm(ns(105.0))
+        val results = drive(e, 25.0, hz = 5, from = 5.0, speed = launch(7.4, 3.0))
+        assertEquals(1, results.size)
+        val r = results[0]
+        for (target in listOf(10, 20, 30, 40, 50, 60, 80, 100)) {
+            val expected = target / 3.6 / 3.0
+            val got = r.splits[target]
+            assertNotNull("missing split $target", got)
+            assertEquals("split $target", expected, got!!, 0.03)
+        }
+        assertEquals(r.seconds, r.splits.getValue(100), 1e-9)
+    }
+
+    @Test fun targetChangeRebuildsSplitTable() {
+        val e = RunEngine(40)
+        drive(e, 5.0) { 0.0 }
+        e.arm(ns(105.0))
+        e.targetKmh = 75
+        val results = drive(e, 30.0, from = 5.0, speed = launch(7.4, 3.0))
+        assertEquals(1, results.size)
+        val r = results[0]
+        assertEquals(75, r.targetKmh)
+        assertEquals(r.seconds, r.splits.getValue(75), 1e-9)
+        assertNotNull(r.splits[60])
+        assertNotNull(r.splits[50])
+    }
+
+    @Test fun cleanFastRunIsValidWithHighQuality() {
+        val e = RunEngine(60)
+        drive(e, 5.0, hz = 5) { 0.0 }
+        e.arm(ns(105.0))
+        val results = drive(e, 25.0, hz = 5, from = 5.0, accuracy = 4.0, speed = launch(7.4, 3.0))
+        assertEquals(1, results.size)
+        val r = results[0]
+        val q = r.quality
+        assertEquals("VALID", q.label)
+        assertEquals(100, q.score)
+        assertEquals(4.0, q.avgAccuracyM, 0.0001)
+        assertEquals(4.0, q.maxAccuracyM, 0.0001)
+        assertEquals(5.0, q.avgHz, 0.2) // fixes were fed at 5 Hz
+        assertTrue(q.samples >= 10)
+        assertEquals(q.samples, r.rawSamples.size)
+        assertEquals(0, q.gpsGaps)
+        assertEquals("Good GPS quality", q.notes.first())
+    }
+
+    @Test fun weakSlowRunIsFlaggedAsCaution() {
+        val e = RunEngine(40)
+        drive(e, 5.0, accuracy = 11.0) { 0.0 }
+        e.arm(ns(105.0))
+        val results = drive(e, 30.0, from = 5.0, accuracy = 11.0, speed = launch(7.4, 3.0))
+        assertEquals(1, results.size)
+        val q = results[0].quality
+        // 11 m accuracy (weak average + low-accuracy point) at 1 Hz loses 30 points.
+        assertEquals("CAUTION", q.label)
+        assertEquals(70, q.score)
+        assertEquals(1.0, q.avgHz, 0.05)
+        assertTrue(q.notes.any { it.contains("weak") })
+    }
+
+    @Test fun weakFixDuringRunIsSkippedButRunCompletes() {
+        fun run(injectBad: Boolean): RunEngine.Result {
+            val e = RunEngine(100)
+            val out = mutableListOf<RunEngine.Result>()
+            var i = 0
+            while (i <= 50) {
+                e.onFix(RunEngine.Fix(ns(100 + i / 5.0), 0.0, 5.0)); i++
+            }
+            e.arm(ns(105.0))
+            for (j in 51..140) {
+                val t = j / 5.0
+                if (injectBad && j == 70) {
+                    // One garbage fix (30 m accuracy) in the middle of the pull.
+                    assertNull(e.onFix(RunEngine.Fix(ns(100 + t), 30.0, 30.0)))
+                }
+                e.onFix(RunEngine.Fix(ns(100 + t), launch(7.4, 3.0)(t), 5.0))?.let(out::add)
+            }
+            assertEquals(1, out.size)
+            return out[0]
+        }
+        val clean = run(false)
+        val withBad = run(true)
+        assertEquals(clean.seconds, withBad.seconds, 1e-9)
+        assertEquals(0, clean.quality.gpsGaps)
+        assertEquals(1, withBad.quality.gpsGaps)
+        assertEquals(95, withBad.quality.score)
+        assertEquals(withBad.quality.samples, withBad.rawSamples.size)
+        assertTrue(withBad.quality.notes.any { it.contains("Weak GPS points ignored (1)") })
+    }
+
+    @Test fun nonFiniteFixesAreRejected() {
+        val e = RunEngine(40)
+        e.onFix(RunEngine.Fix(ns(1.0), 0.0, Double.NaN))
+        assertNull(e.lastFix)
+        e.onFix(RunEngine.Fix(ns(2.0), Double.NaN, 5.0))
+        assertNull(e.lastFix)
+        e.onFix(RunEngine.Fix(ns(3.0), 0.0, 5.0, Double.NaN))
+        assertNull(e.lastFix)
+        e.onFix(RunEngine.Fix(ns(4.0), 0.0, 0.0))
+        assertNull(e.lastFix)
+        // A valid fix is accepted afterwards.
+        e.onFix(RunEngine.Fix(ns(5.0), 0.0, 5.0))
+        assertNotNull(e.lastFix)
     }
 }

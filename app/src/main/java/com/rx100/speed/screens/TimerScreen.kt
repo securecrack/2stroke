@@ -11,14 +11,17 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.rx100.speed.GnssSource
 import com.rx100.speed.LocationSource
 import com.rx100.speed.MainActivity
 import com.rx100.speed.R
 import com.rx100.speed.Vehicle
 import com.rx100.speed.engine.RunEngine
 import com.rx100.speed.engine.TimerService
+import com.rx100.speed.engine.WarmupGate
 import com.rx100.speed.track.TrackingService
 import com.rx100.speed.ui.Fmt
+import com.rx100.speed.ui.LineBarView
 import com.rx100.speed.ui.MeterView
 import com.rx100.speed.ui.Palette
 import java.text.DateFormat
@@ -31,10 +34,20 @@ import java.util.Locale
  */
 class TimerScreen(host: MainActivity) : Screen(host) {
     private val history = host.history
-    private val locations = LocationSource(host, ::onPreviewLocation, intervalMs = 300L)
+    private val locations = LocationSource(host, ::onPreviewLocation, intervalMs = 200L)
+    private var previewGnss: GnssSource? = null
+    private var previewGate = WarmupGate()
+    private var previewSpeedAccuracy: Double? = null
+    private var lastFixPillKey = ""
 
-    private val gpsText = ui.label("", 12f, Palette.orangeDark)
     private val statusPill = ui.pill("READY", Palette.blueSoft, Palette.blue)
+    private val fixPill = ui.pill("NO FIX", Palette.orangeSoft, Palette.orangeDark)
+    private val satsTile = ui.Tile("SATS USED/VIS")
+    private val fixTile = ui.Tile("FIX ± M")
+    private val rateTile = ui.Tile("RATE HZ")
+    private val accTile = ui.Tile("SPD ACC M/S")
+    private val warmBar = LineBarView(host)
+    private val warmText = ui.label("Waiting for GPS", 11f, Palette.muted, bold = false, gravity = Gravity.START)
     private val gauge = MeterView(host)
     private val timerText = ui.label("0.00 s", 44f, Palette.orangeDark)
     private val targetLabel = ui.label("", 13f, Palette.muted)
@@ -85,8 +98,19 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val page = ui.column()
         ui.add(page, ui.title("SPEED TEST", "Retro analog meter · timing starts when you move"))
 
+        // GNSS signal panel: satellites, fix accuracy, rate, speed accuracy and warm-up gate.
         val gpsCard = ui.card()
-        ui.add(gpsCard, gpsText)
+        val gnssHeader = LinearLayout(host).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        gnssHeader.addView(ui.label("GNSS SIGNAL", 11f, Palette.muted, gravity = Gravity.START).apply { letterSpacing = 0.16f },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        gnssHeader.addView(fixPill)
+        gpsCard.addView(gnssHeader)
+        gpsCard.addView(ui.row(satsTile.view, fixTile.view, rateTile.view, accTile.view))
+        ui.add(gpsCard, warmBar, top = 6, height = ui.dp(6))
+        ui.add(gpsCard, warmText, top = 6)
         ui.add(page, gpsCard, top = 8)
 
         ui.add(page, ui.section("VEHICLE"))
@@ -201,8 +225,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
     private fun updateTracking() {
         val active = TimerService.live != null
         if (!active && !previewStarted && host.hasPermission() && host.gpsEnabled()) {
-            previewStarted = true
-            locations.start()
+            startPreview()
         } else if (active && previewStarted) {
             stopPreview()
         } else if (previewStarted && (!host.hasPermission() || !host.gpsEnabled())) {
@@ -210,20 +233,42 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         }
     }
 
+    /** Live GNSS panel + warm-up preview while no speed test is running. */
+    private fun startPreview() {
+        previewStarted = true
+        previewGate = WarmupGate()
+        locations.start()
+        previewGnss = GnssSource(host, { used, visible -> previewGate.onGnss(used, visible) }).also { it.start() }
+    }
+
     private fun stopPreview() {
         previewStarted = false
         locations.stop()
+        previewGnss?.stop()
+        previewGnss = null
         previewSpeedKmh = 0.0
         lastAccuracy = null
+        previewSpeedAccuracy = null
+        previewGate.reset()
         shownSpeed = 0.0
     }
 
     private fun onPreviewLocation(location: Location) {
-        lastAccuracy = if (location.hasAccuracy()) location.accuracy else null
-        if (location.hasSpeed() && location.speed > RunEngine.STILL_SPEED) {
+        if (!location.hasSpeed() || !location.hasAccuracy()) return
+        lastAccuracy = location.accuracy
+        previewSpeedAccuracy = if (location.hasSpeedAccuracy()) location.speedAccuracyMetersPerSecond.toDouble() else null
+        if (location.speed > RunEngine.STILL_SPEED) {
             previewSpeedKmh = location.speed * 3.6
         } else previewSpeedKmh = 0.0
         TimerService.lastSpeed = previewSpeedKmh / 3.6
+        previewGate.onFix(
+            RunEngine.Fix(
+                location.elapsedRealtimeNanos,
+                location.speed.toDouble(),
+                location.accuracy.toDouble(),
+                previewSpeedAccuracy
+            )
+        )
     }
 
     private fun toggle() {
@@ -308,23 +353,50 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         val permitted = host.hasPermission()
         val enabled = host.gpsEnabled()
         val phase = snap?.phase ?: RunEngine.Phase.IDLE
-        val accuracy = snap?.let { null } ?: lastAccuracy
 
         fixButton.visibility = if (permitted && enabled) View.GONE else View.VISIBLE
         fixButton.setTextIfChanged(if (!permitted) "ALLOW PRECISE LOCATION" else "TURN ON LOCATION")
-        gpsText.setTextIfChanged(when {
-            !permitted -> "● PRECISE LOCATION NOT ALLOWED"
-            !enabled -> "● LOCATION IS OFF"
-            snap != null && !snap.goodSignal -> "● WAITING FOR ACCURATE GPS…"
-            accuracy == null -> "● SEARCHING FOR GPS…"
-            accuracy <= 8 -> "● GPS EXCELLENT  ±%.0f m".format(Locale.US, accuracy)
-            accuracy <= 15 -> "● GPS GOOD  ±%.0f m".format(Locale.US, accuracy)
-            else -> "● GPS WEAK  ±%.0f m: not counted".format(Locale.US, accuracy)
-        })
-        gpsText.setTextColor(if (permitted && enabled && (snap == null || snap.goodSignal)) Palette.green else Palette.orangeDark)
+
+        // ---- GNSS signal panel + warm-up gate ----
+        val satsUsed = if (snap != null) snap.satsUsed else previewGate.satsUsed
+        val satsVisible = if (snap != null) snap.satsVisible else previewGate.satsVisible
+        val accuracy: Double? = if (snap != null) snap.accuracyM else lastAccuracy?.toDouble()
+        val speedAcc = if (snap != null) snap.speedAccuracy else previewSpeedAccuracy
+        val hz = if (snap != null) snap.avgHz else previewGate.hz
+        val ready = if (snap != null) snap.warmupReady else previewGate.ready
+        val progress = if (snap != null) snap.warmupProgress else previewGate.progress
+        val reason = when {
+            !permitted -> "Precise location permission needed"
+            !enabled -> "Location is turned off"
+            else -> if (snap != null) snap.warmupReason else previewGate.reason
+        }
+        satsTile.value.setTextIfChanged(if (satsUsed != null) "$satsUsed/${satsVisible ?: 0}" else "--")
+        fixTile.value.setTextIfChanged(accuracy?.let { "%.1f".format(Locale.US, it) } ?: "--")
+        rateTile.value.setTextIfChanged(if (hz > 0.0) "%.1f".format(Locale.US, hz) else "--")
+        accTile.value.setTextIfChanged(speedAcc?.let { "%.2f".format(Locale.US, it) } ?: "--")
+
+        val (fixText, fixBg, fixFg) = when {
+            !permitted -> Triple("NO ACCESS", Palette.redSoft, Palette.red)
+            !enabled -> Triple("GPS OFF", Palette.redSoft, Palette.red)
+            accuracy == null -> Triple("SEARCHING", Palette.orangeSoft, Palette.orangeDark)
+            accuracy > RunEngine.MAX_ACCURACY_M -> Triple("WEAK FIX", Palette.redSoft, Palette.red)
+            !ready -> Triple("WARMING UP", Palette.orangeSoft, Palette.orangeDark)
+            else -> Triple("LOCKED", Palette.greenSoft, Palette.green)
+        }
+        fixPill.setTextIfChanged(fixText)
+        val fixKey = "$fixBg|$fixFg"
+        if (fixKey != lastFixPillKey) {
+            lastFixPillKey = fixKey
+            fixPill.background = ui.box(fixBg, 12, fixFg, 1)
+            fixPill.setTextColor(fixFg)
+        }
+        warmBar.set(if (!permitted || !enabled) 0.0 else progress, if (ready) Palette.green else Palette.orange)
+        warmText.setTextIfChanged(reason)
 
         val (pillText, pillBg, pillFg) = when {
             !permitted || !enabled -> Triple("GPS REQUIRED", Palette.redSoft, Palette.red)
+            snap != null && !snap.warmupReady && phase != RunEngine.Phase.RUNNING ->
+                Triple("WARMING UP GPS", Palette.orangeSoft, Palette.orangeDark)
             phase == RunEngine.Phase.RUNNING -> Triple("● TIMING LAUNCH", Palette.greenSoft, Palette.green)
             phase == RunEngine.Phase.ARMED -> Triple("● ARMED · WAIT FOR MOVEMENT", Palette.greenSoft, Palette.green)
             phase == RunEngine.Phase.WAIT_STILL -> Triple("RE-ARMING · COME TO A STOP", Palette.blueSoft, Palette.blue)
@@ -345,6 +417,7 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         gauge.setSpeed(
             shownSpeed, target, history.vehicle.maxGaugeKmh, "km/h",
             when {
+                snap != null && !snap.warmupReady && phase != RunEngine.Phase.RUNNING -> "WARMING UP GPS"
                 phase == RunEngine.Phase.RUNNING -> "TARGET 0–$target"
                 phase == RunEngine.Phase.ARMED -> "WAITING FOR LAUNCH"
                 phase == RunEngine.Phase.WAIT_STILL -> "STOP TO RE-ARM"
@@ -353,7 +426,10 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         )
 
         timerText.setTextIfChanged("%.2f s".format(Locale.US, snap?.elapsedSeconds ?: 0.0))
-        targetLabel.setTextIfChanged("0–$target KM/H  ·  ${history.vehicle.label}")
+        targetLabel.setTextIfChanged(
+            if (snap != null && !snap.warmupReady) "WAITING FOR STABLE GPS BEFORE ARMING"
+            else "0–$target KM/H  ·  ${history.vehicle.label}"
+        )
         maxTile.value.setTextIfChanged("%.0f".format(Locale.US, snap?.maxKmh ?: 0.0))
         accelTile.value.setTextIfChanged("%.1f".format(Locale.US, snap?.accel ?: 0.0))
         peakTile.value.setTextIfChanged("%.1f".format(Locale.US, snap?.peakAccel ?: 0.0))
@@ -387,13 +463,37 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         timerText.text = "%.2f s".format(Locale.US, r.seconds)
         val best = history.bestByTarget()[r.targetKmh]?.result?.seconds
         resultView.removeAllViews()
-        fun line(text: String, size: Float, color: Int) =
-            resultView.addView(ui.label(text, size, color), LinearLayout.LayoutParams(-1, -2))
+        fun line(text: String, size: Float, color: Int, bold: Boolean = true) =
+            resultView.addView(ui.label(text, size, color, bold = bold), LinearLayout.LayoutParams(-1, -2))
         line("TARGET REACHED", 14f, Palette.orangeDark)
         line("0–${r.targetKmh} KM/H  ·  ${history.vehicle.label}", 22f, Palette.ink)
         line("TOOK", 13f, Palette.muted)
         line("%.2f s".format(Locale.US, r.seconds), 72f, Palette.orange)
         line("SECONDS TO REACH ${r.targetKmh} KM/H (GPS estimate)", 13f, Palette.muted)
+
+        // GPS quality summary: was this run trustworthy?
+        val q = r.quality
+        val qColor = when (q.label) {
+            "VALID" -> Palette.green
+            "CAUTION" -> Palette.orangeDark
+            else -> Palette.red
+        }
+        line("GPS QUALITY: ${q.label}  ·  ${q.score}/100", 15f, qColor)
+        if (q.samples > 0) {
+            line(
+                "%.1f Hz  ·  avg ±%.1f m  ·  max ±%.1f m  ·  %d samples%s".format(
+                    Locale.US, q.avgHz, q.avgAccuracyM, q.maxAccuracyM, q.samples,
+                    if (q.gpsGaps > 0) "  ·  ${q.gpsGaps} weak point(s) skipped" else ""
+                ),
+                12f, Palette.muted, bold = false
+            )
+        }
+        val splitLine = r.splits.entries
+            .filter { it.key < r.targetKmh && it.value > 0.0 }
+            .joinToString("   ") { "0–${it.key}: %.2f s".format(Locale.US, it.value) }
+        if (splitLine.isNotEmpty()) line("Splits  $splitLine", 13f, Palette.ink, bold = false)
+        q.notes.firstOrNull { it != "Good GPS quality" }?.let { line(it, 12f, Palette.muted, bold = false) }
+
         line("Max speed  %.1f km/h   ·   Peak acceleration  %.1f m/s²"
             .format(Locale.US, r.maxKmh, r.peakAccel), 15f, Palette.ink)
         if (best != null) line("Best for 0–${r.targetKmh}:  %.2f s".format(Locale.US, best), 15f, Palette.green)
@@ -415,7 +515,9 @@ class TimerScreen(host: MainActivity) : Screen(host) {
         }
         val text = if (runs.isEmpty()) "No runs saved yet." else best + "\n\n" + runs.take(40).joinToString("\n\n") {
             val r = it.result
-            "${format.format(Date(it.dateMs))}  ·  ${it.vehicle.label}\n0–${r.targetKmh} km/h:  %.2f s\nMax %.1f km/h  ·  Peak %.1f m/s²"
+            val q = r.quality
+            val qText = if (q.samples > 0) "\nGPS ${q.label}  ·  %.1f Hz  ·  avg ±%.1f m".format(Locale.US, q.avgHz, q.avgAccuracyM) else ""
+            "${format.format(Date(it.dateMs))}  ·  ${it.vehicle.label}$qText\n0–${r.targetKmh} km/h:  %.2f s\nMax %.1f km/h  ·  Peak %.1f m/s²"
                 .format(Locale.US, r.seconds, r.maxKmh, r.peakAccel)
         }
         AlertDialog.Builder(host)

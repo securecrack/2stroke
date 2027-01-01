@@ -36,12 +36,12 @@ jobs:
       - name: Collect APKs
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/2Stroke-3.0.9-debug.apk
-          cp app/build/outputs/apk/release/app-release.apk dist/2Stroke-3.0.9-release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/2Stroke-3.1.0-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/2Stroke-3.1.0-release.apk
 
       - uses: actions/upload-artifact@v6
         with:
-          name: 2Stroke-3.0.9-APKs
+          name: 2Stroke-3.1.0-APKs
           path: dist/*.apk
           if-no-files-found: error
 
@@ -49,29 +49,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v3.0-build-${{ github.run_number }}-${{ github.run_attempt }}"
+          tag="v3.1-build-${{ github.run_number }}-${{ github.run_attempt }}"
           {
-            echo "Install 2Stroke-3.0.9-release.apk directly over your existing app — do NOT uninstall first, or your saved ride history will be deleted."
+            echo "Install 2Stroke-3.1.0-release.apk directly over your existing app - do NOT uninstall first, or your saved rides and run history will be deleted."
             echo ""
-            echo "Highlights:"
-            echo "- Speed target buttons 0-40, 0-50, 0-60, 0-100 / CUSTOM and two big START buttons at the top of the TIMER tab: START SPEED TEST (clock starts only when the bike actually moves) and START LONG RIDE / KM COUNTER (records how many km you ride)."
-            echo "- Reaching the target shows a popup with the exact seconds taken and saves it to RUN HISTORY; a heads-up notification appears when the app is in the background."
-            echo "- Presets 0-40, 0-50, 0-60, 0-100 (bike) / 0-60, 0-100, 0-120, 0-160 (car) plus any custom target 10-300 km/h."
-            echo "- Car and bike ride tracking with vehicle-tagged routes, history and statistics."
-            echo "- View ridden routes on the built-in map, open them in Google Maps, or export GPX/KML."
-            echo "- Retro RX100-style analog speedometer with a switchable digital meter, plus light and dark themes."
+            echo "Accuracy upgrade (3.1.0):"
+            echo "- GPS warm-up gate: the speed test no longer arms on the first rough fix. It waits for a stable burst of accurate, high-rate GNSS fixes (and at least 4 satellites when GNSS status is available) before the clock can start, so cold-start GPS noise can no longer create false or inflated times."
+            echo "- Stricter fix filtering: horizontal accuracy must be within +/-12 m (was 15 m) and reported speed accuracy within 1.0 m/s (was 2.0 m/s). NaN/zero/infinite readings are rejected. Weak fixes during a run are skipped and counted instead of distorting the speed trace."
+            echo "- GNSS signal panel on the SPEED TEST tab: satellites used/visible, live fix accuracy, GPS rate (Hz), speed accuracy, LOCKED/WARMING UP state and a warm-up progress bar - shown even before a test starts."
+            echo "- Interpolated split times: every run now records 0-10, 0-20, 0-30 ... km/h split times (interpolated between the two valid fixes that bracket each crossing, never from smoothed display speed) and shows them in the result popup."
+            echo "- GPS quality score on every run: VALID / CAUTION / LOW CONFIDENCE based on average and worst fix accuracy, speed accuracy, sample rate, sample count and skipped weak points. Quality and splits are stored with each run in RUN HISTORY, and LOW CONFIDENCE runs are excluded from BEST times."
+            echo "- Result popup and background notification now show the GPS quality label."
+            echo "- Same signing key and package, so it installs over 3.0.x and keeps all rides, runs and settings."
+            echo ""
+            echo "Everything from 3.0.x remains: automatic launch timing (clock starts only when the bike actually moves), presets 0-40/50/60/100 (bike) and 0-60/100/120/160 (car) plus CUSTOM 10-300 km/h, two separate START buttons (speed test and long ride / km counter), retro RX100 analog + digital meter, ride tracking with map and GPX/KML export, run history and result popup."
             echo ""
             echo "Built from commit $GITHUB_SHA."
           } > release-notes.md
-          gh release create "$tag" dist/2Stroke-3.0.9-release.apk --target "$GITHUB_SHA" \
-            --title "2Stroke 3.0.9 (build ${{ github.run_number }})" \
+          gh release create "$tag" dist/2Stroke-3.1.0-release.apk --target "$GITHUB_SHA" \
+            --title "2Stroke 3.1.0 (build ${{ github.run_number }})" \
             --notes-file release-notes.md
-
-
-
-
-
-
-
-
-
